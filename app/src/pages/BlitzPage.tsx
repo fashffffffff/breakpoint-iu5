@@ -227,8 +227,8 @@ export function BlitzPage({ onMarkSolved, onNavigate }: BlitzPageProps) {
             РК-Спидран: 3 кейса подряд
           </h1>
           <p style={{ margin: '0 0 16px', color: 'var(--ink-muted)', fontSize: '0.98rem' }}>
-            Быстрая проверка перед контрольной: поймай ошибочный шаг и поставь верный
-            патч в трёх самых коварных задачах семестра.
+            Быстрая проверка перед контрольной: найди ошибочный шаг и реши, как его
+            исправить, в трёх самых коварных задачах семестра.
           </p>
 
           <div
@@ -438,7 +438,7 @@ export function BlitzPage({ onMarkSolved, onNavigate }: BlitzPageProps) {
                     >
                       {cleanRun
                         ? 'Без единого промаха'
-                        : `Промахи: шаги ${item.stepMistakes}, патчи ${item.patchMistakes}`}
+                        : `Промахи: шаги ${item.stepMistakes}, исправления ${item.patchMistakes}`}
                     </span>
                   </div>
                   {fullCase && (
@@ -590,7 +590,7 @@ export function BlitzPage({ onMarkSolved, onNavigate }: BlitzPageProps) {
                 color: phase === 'find-bug' ? 'var(--ink)' : '#ffffff',
               }}
             >
-              {phase === 'find-bug' ? 'РАУНД 1/2: НАЙДИ ОШИБКУ' : 'РАУНД 2/2: ВЫБЕРИ ПАТЧ'}
+              {phase === 'find-bug' ? 'РАУНД 1/2: НАЙДИ ОШИБКУ' : 'РАУНД 2/2: ИСПРАВЬ ОШИБКУ'}
             </span>
           </div>
 
@@ -674,7 +674,7 @@ export function BlitzPage({ onMarkSolved, onNavigate }: BlitzPageProps) {
             </div>
 
             <div style={{ fontWeight: 800, fontSize: '0.9rem', marginBottom: '8px' }}>
-              Кликни по правильному патчу:
+              Как исправить этот шаг?
             </div>
 
             <div className="patch-list">
