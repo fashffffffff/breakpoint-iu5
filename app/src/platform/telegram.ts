@@ -37,7 +37,7 @@ export interface TelegramInitInfo {
 }
 
 const SDK_URL = 'https://telegram.org/js/telegram-web-app.js';
-const SDK_TIMEOUT_MS = 4000;
+const SDK_TIMEOUT_MS = 1200;
 
 function isLaunchedByTelegram(): boolean {
   if (/tgWebApp/.test(window.location.hash + window.location.search)) return true;

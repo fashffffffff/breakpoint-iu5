@@ -35,13 +35,15 @@ if (!BOT_TOKEN) {
   process.exit(1);
 }
 
-function curlViaSocks(url, payload) {
+function curlViaSocks(url, payload, maxTimeSec = 25) {
   return new Promise((resolve, reject) => {
     const args = [
       '--silent',
       '--show-error',
+      '--connect-timeout',
+      '8',
       '--max-time',
-      '35',
+      String(maxTimeSec),
       '--socks5-hostname',
       SOCKS_PROXY,
       '-K',
@@ -78,25 +80,42 @@ function curlViaSocks(url, payload) {
 
 async function tgCall(method, payload = undefined) {
   const url = `${API_BASE}/bot${BOT_TOKEN}/${method}`;
-  let data;
-  if (SOCKS_PROXY) {
-    const raw = await curlViaSocks(url, payload);
-    data = JSON.parse(raw);
-  } else {
-    const res = await fetch(url, {
-      method: payload ? 'POST' : 'GET',
-      headers: payload ? { 'content-type': 'application/json' } : undefined,
-      body: payload ? JSON.stringify(payload) : undefined,
-      signal: AbortSignal.timeout(35000),
-    });
-    data = await res.json();
+  const isPoll = method === 'getUpdates';
+  const maxTimeSec = isPoll ? 22 : 12;
+  const maxAttempts = isPoll ? 1 : 3;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      let data;
+      if (SOCKS_PROXY) {
+        const raw = await curlViaSocks(url, payload, maxTimeSec);
+        data = JSON.parse(raw);
+      } else {
+        const res = await fetch(url, {
+          method: payload ? 'POST' : 'GET',
+          headers: payload ? { 'content-type': 'application/json' } : undefined,
+          body: payload ? JSON.stringify(payload) : undefined,
+          signal: AbortSignal.timeout(maxTimeSec * 1000),
+        });
+        data = await res.json();
+      }
+      if (!data.ok) {
+        const err = new Error(`Telegram ${method} failed: ${data.description ?? 'unknown error'}`);
+        err.retryAfterSec = data.parameters?.retry_after;
+        throw err;
+      }
+      return data.result;
+    } catch (err) {
+      const msg = err?.message ?? '';
+      const isTransient =
+        /curl exited (?:28|35|52|56):|fetch failed|TimeoutError|AbortError|ECONNRESET|ETIMEDOUT/i.test(msg);
+      if (!isPoll && isTransient && attempt < maxAttempts) {
+        await sleep(attempt === 1 ? 400 : 1000);
+        continue;
+      }
+      throw err;
+    }
   }
-  if (!data.ok) {
-    const err = new Error(`Telegram ${method} failed: ${data.description ?? 'unknown error'}`);
-    err.retryAfterSec = data.parameters?.retry_after;
-    throw err;
-  }
-  return data.result;
 }
 
 function buildMainMenuKeyboard() {
@@ -311,20 +330,25 @@ async function main() {
     try {
       const updates = await tgCall('getUpdates', {
         offset,
-        timeout: 25,
+        timeout: 15,
         allowed_updates: ['message'],
       });
       for (const upd of updates) {
         offset = Math.max(offset, upd.update_id + 1);
         if (upd.message) {
-          await handleMessage(upd.message).catch((err) => {
-            console.error('[breakpoint-bot] handleMessage error:', err.message);
-          });
+          await handleMessage(upd.message)
+            .then(() => {
+              const firstToken = (upd.message.text ?? '').trim().split(/\s+/)[0] || 'msg';
+              console.log(`[breakpoint-bot] replied to ${firstToken} (${upd.message.chat?.type ?? 'unknown'})`);
+            })
+            .catch((err) => {
+              console.error('[breakpoint-bot] handleMessage error:', err.message);
+            });
         }
       }
     } catch (err) {
       console.error('[breakpoint-bot] poll error:', err.message);
-      await sleep((err.retryAfterSec ?? 3) * 1000);
+      await sleep((err.retryAfterSec ?? 1.5) * 1000);
     }
   }
 }
