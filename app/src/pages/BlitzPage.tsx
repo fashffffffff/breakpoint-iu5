@@ -590,7 +590,7 @@ export function BlitzPage({ onMarkSolved, onNavigate }: BlitzPageProps) {
                 color: phase === 'find-bug' ? 'var(--ink)' : '#ffffff',
               }}
             >
-              {phase === 'find-bug' ? 'РАУНД 1/2: НАЙДИ БАГ' : 'РАУНД 2/2: ВЫБЕРИ ПАТЧ'}
+              {phase === 'find-bug' ? 'РАУНД 1/2: НАЙДИ ОШИБКУ' : 'РАУНД 2/2: ВЫБЕРИ ПАТЧ'}
             </span>
           </div>
 

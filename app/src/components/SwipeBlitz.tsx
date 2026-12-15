@@ -17,6 +17,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
+import { shuffle } from '../data/shuffle';
 import { SWIPE_CARDS, type SwipeCard } from '../data/swipeCards';
 import type { Subject } from '../data/types';
 import { playTone } from '../platform/sound';
@@ -33,23 +34,12 @@ interface FeedbackEntry {
   pointsEarned: number;
 }
 
-function shuffleCards(cards: SwipeCard[]): SwipeCard[] {
-  const copy = [...cards];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = copy[i];
-    copy[i] = copy[j];
-    copy[j] = tmp;
-  }
-  return copy;
-}
-
 function buildDeck(subjectFilter: 'all' | Subject): SwipeCard[] {
   const filtered =
     subjectFilter === 'all'
       ? SWIPE_CARDS
       : SWIPE_CARDS.filter((card) => card.subject === subjectFilter);
-  return shuffleCards(filtered);
+  return shuffle(filtered);
 }
 
 function formatBlitzTimer(totalSec: number): string {
@@ -176,7 +166,7 @@ export function SwipeBlitz({ subjectFilter }: { subjectFilter: 'all' | Subject }
     if (isFinished || !currentCard) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       if (
         e.target instanceof HTMLElement &&
         (e.target.tagName === 'INPUT' ||

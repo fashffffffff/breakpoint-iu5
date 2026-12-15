@@ -26,6 +26,8 @@ const COLORS = {
   panelBorder: 'rgba(158, 180, 214, 0.28)',
 };
 
+const FONT = '"Wix Madefor Display", system-ui, -apple-system, sans-serif';
+
 const MASS_KG = 2;
 const GRAVITY = 9.81;
 const NORMAL_N = MASS_KG * GRAVITY; // 19.62 Н
@@ -104,15 +106,14 @@ function formatTick(val: number, step: number): string {
 function drawGridAndAxes(
   ctx: CanvasRenderingContext2D,
   vp: Viewport,
-  xAxisLabel?: string,
-  yAxisLabel?: string
+  xAxisLabel?: string
 ): void {
   const { rect, xMin, xMax, yMin, yMax } = vp;
   const xStep = niceStep(xMax - xMin, rect.width < 280 ? 4 : 6);
   const yStep = niceStep(yMax - yMin, rect.height < 200 ? 4 : 5);
 
   ctx.save();
-  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.font = `600 11px ${FONT}`;
 
   const firstX = Math.ceil(xMin / xStep) * xStep;
   for (let x = firstX; x <= xMax + xStep * 0.001; x += xStep) {
@@ -154,19 +155,13 @@ function drawGridAndAxes(
   ctx.lineWidth = 1;
   ctx.strokeRect(rect.left, rect.top, rect.width, rect.height);
 
+  // The axis name sits in the right margin, outside of the plot
   if (xAxisLabel) {
     ctx.fillStyle = COLORS.paper;
-    ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(xAxisLabel, rect.left + rect.width - 4, rect.top + rect.height - 4);
-  }
-  if (yAxisLabel) {
-    ctx.fillStyle = COLORS.paper;
-    ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = `700 12px ${FONT}`;
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(yAxisLabel, rect.left + 6, rect.top + 5);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(xAxisLabel, rect.left + rect.width + 5, rect.top + rect.height);
   }
   ctx.restore();
 }
@@ -238,9 +233,9 @@ function drawLegendBox(
   left: number,
   top: number,
   items: Array<{ label: string; color: string; dashed?: boolean }>
-): void {
+): number {
   ctx.save();
-  ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+  ctx.font = `700 11px ${FONT}`;
   const widths = items.map((it) => 20 + ctx.measureText(it.label).width);
   const gap = 10;
   const totalW = 14 + widths.reduce((a, b) => a + b, 0) + Math.max(0, items.length - 1) * gap;
@@ -273,6 +268,7 @@ function drawLegendBox(
     cx += widths[i] + gap;
   }
   ctx.restore();
+  return left + totalW;
 }
 
 /* ==================== Math Helpers for Widget 1 (Taylor) ==================== */
@@ -472,7 +468,7 @@ function renderTaylorCanvas(
   if (!isNarrow) {
     ctx.save();
     const hint = `x₀ = ${clampedProbe.toFixed(2)}`;
-    ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = `700 11px ${FONT}`;
     const tw = ctx.measureText(hint).width + 14;
     const rx = vp.rect.left + vp.rect.width - tw;
     ctx.fillStyle = COLORS.panelBg;
@@ -503,7 +499,7 @@ function renderDerivativeCanvas(
   const isNarrow = width < 400;
   const padLeft = isNarrow ? 36 : 44;
   const padRight = 14;
-  const padTop = 40;
+  const padTop = 58; // legend row + captions of the extrema
   const padBottom = 28;
 
   const vp: Viewport = {
@@ -523,10 +519,10 @@ function renderDerivativeCanvas(
 
   // Faint vertical guide ticks at local extrema x = -1 and x = +1
   ctx.save();
-  ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.font = `600 10px ${FONT}`;
   for (const ext of [
-    { x: -1, y: 2 / 3, tag: 'max (+0.67)' },
-    { x: 1, y: -2 / 3, tag: 'min (-0.67)' },
+    { x: -1, y: 2 / 3, tag: 'max 0.67' },
+    { x: 1, y: -2 / 3, tag: 'min −0.67' },
   ]) {
     const ex = toPxX(ext.x, vp);
     const ey = toPxY(ext.y, vp);
@@ -550,8 +546,8 @@ function renderDerivativeCanvas(
 
     ctx.fillStyle = 'rgba(255, 212, 71, 0.85)';
     ctx.textAlign = 'center';
-    ctx.textBaseline = ext.y > 0 ? 'bottom' : 'top';
-    ctx.fillText(ext.tag, ex, ey + (ext.y > 0 ? -8 : 8));
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(ext.tag, ex, vp.rect.top - 5);
   }
   ctx.restore();
 
@@ -628,22 +624,6 @@ function renderDerivativeCanvas(
   ctx.lineTo(px2, py2);
   ctx.stroke();
 
-  // Labels on legs (if visible inside plot)
-  ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillStyle = COLORS.paper;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = slope >= 0 ? 'top' : 'bottom';
-  const dxLabelY = clamp(py1 + (slope >= 0 ? 4 : -4), vp.rect.top + 8, vp.rect.top + vp.rect.height - 8);
-  ctx.fillText('Δx = 1', (px1 + px2) / 2, dxLabelY);
-
-  if (Math.abs(py2 - py1) > 14) {
-    ctx.fillStyle = tangentColor;
-    ctx.textAlign = px2 + 54 < vp.rect.left + vp.rect.width ? 'left' : 'right';
-    ctx.textBaseline = 'middle';
-    const dyOffset = px2 + 54 < vp.rect.left + vp.rect.width ? 6 : -6;
-    const dyLabelY = clamp((py1 + py2) / 2, vp.rect.top + 10, vp.rect.top + vp.rect.height - 10);
-    ctx.fillText(`Δy = ${slope.toFixed(2)}`, px2 + dyOffset, dyLabelY);
-  }
   ctx.restore();
 
   // Point (x0, f(x0))
@@ -667,10 +647,23 @@ function renderDerivativeCanvas(
   ctx.stroke();
   ctx.restore();
 
-  drawLegendBox(ctx, vp.rect.left, 8, [
-    { label: 'f(x) = x³/3 - x', color: COLORS.paper },
-    { label: "касательная", color: tangentColor },
+  const legendRight = drawLegendBox(ctx, vp.rect.left, 8, [
+    { label: 'f(x) = x³/3 − x', color: COLORS.paper },
+    { label: 'касательная', color: tangentColor },
   ]);
+
+  // Slope triangle values live in the header: on the plot they would cross the curve
+  const slopeText = `Δx = 1, Δy = ${slope.toFixed(2).replace('-', '−')}`;
+  ctx.save();
+  ctx.font = `700 11px ${FONT}`;
+  const slopeW = ctx.measureText(slopeText).width;
+  if (legendRight + 12 + slopeW <= width - padRight) {
+    ctx.fillStyle = tangentColor === COLORS.red ? '#ff8a80' : tangentColor;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(slopeText, width - padRight, 20.5);
+  }
+  ctx.restore();
 
   return vp;
 }
@@ -695,8 +688,8 @@ function renderFrictionCanvas(
   const graphTotalW = Math.round(width * 0.62);
   const padLeft = isNarrow ? 34 : 42;
   const padRight = isNarrow ? 10 : 14;
-  const padTop = 38;
-  const padBottom = 28;
+  const padTop = 44; // axis name row + threshold caption row
+  const padBottom = 42; // ticks + axis name
 
   const vp: Viewport = {
     rect: {
@@ -711,7 +704,7 @@ function renderFrictionCanvas(
     yMax: 18,
   };
 
-  drawGridAndAxes(ctx, vp, isNarrow ? 'Fтяг' : 'Fтяги, Н', isNarrow ? 'Fтр' : 'Fтр, Н');
+  drawGridAndAxes(ctx, vp);
 
   // Threshold vertical line at F_тяги = mu * N
   const threshX = toPxX(fMax, vp);
@@ -741,13 +734,17 @@ function renderFrictionCanvas(
   ctx.shadowBlur = 0;
 
   // Label for mu*N threshold
-  ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.font = `700 10.5px ${FONT}`;
   ctx.fillStyle = COLORS.yellow;
-  const threshLabel = `μN=${fMax.toFixed(1)}`;
-  const alignRight = threshX + 58 > vp.rect.left + vp.rect.width;
-  ctx.textAlign = alignRight ? 'right' : 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(threshLabel, threshX + (alignRight ? -5 : 5), vp.rect.top + 6);
+  const threshLabel = `μN = ${fMax.toFixed(1)}`;
+  const threshHalf = ctx.measureText(threshLabel).width / 2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(
+    threshLabel,
+    clamp(threshX, vp.rect.left + threshHalf, vp.rect.left + vp.rect.width - threshHalf),
+    vp.rect.top - 4
+  );
 
   // 45-degree static line (0,0) -> (fMax, fMax)
   ctx.strokeStyle = COLORS.mint;
@@ -811,10 +808,12 @@ function renderFrictionCanvas(
   // Top-left compact title over chart
   ctx.save();
   ctx.fillStyle = COLORS.paper;
-  ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+  ctx.font = `700 11px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('Fтр(Fтяги)', vp.rect.left, 20);
+  ctx.fillText('Fтр, Н', vp.rect.left, 14);
+  ctx.textAlign = 'right';
+  ctx.fillText('Fтяги, Н', vp.rect.left + vp.rect.width, height - 11);
   ctx.restore();
 
   // ==================== Right 35% Free-Body Diagram ====================
@@ -832,9 +831,9 @@ function renderFrictionCanvas(
   ctx.stroke();
 
   // Status badge at top of FBD
-  const badgeText = isSliding ? 'СРЫВ! СКОЛЬЖЕНИЕ' : 'ПОКОЙ (a = 0)';
+  const badgeText = isSliding ? 'Скользит' : 'Покой';
   const badgeColor = isSliding ? COLORS.red : COLORS.mint;
-  ctx.font = `800 ${isNarrow ? '9.5px' : '11px'} system-ui, -apple-system, sans-serif`;
+  ctx.font = `800 ${isNarrow ? '9.5px' : '11px'} ${FONT}`;
   const badgeW = Math.min(fbdWidth - 4, ctx.measureText(badgeText).width + 14);
   const badgeH = 22;
   const badgeX = fbdCenterX - badgeW / 2;
@@ -892,7 +891,7 @@ function renderFrictionCanvas(
   ctx.stroke();
 
   ctx.fillStyle = COLORS.paper;
-  ctx.font = `700 ${isNarrow ? '10px' : '11px'} ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.font = `700 ${isNarrow ? '10px' : '11px'} ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('2 кг', blockX + blockW / 2, blockY + blockH / 2);
@@ -903,8 +902,7 @@ function renderFrictionCanvas(
     y1: number,
     dx: number,
     color: string,
-    label: string,
-    labelOffsetY: number
+    label: string
   ) => {
     if (Math.abs(dx) < 3) return;
     const x2 = x1 + dx;
@@ -926,15 +924,11 @@ function renderFrictionCanvas(
     ctx.closePath();
     ctx.fill();
 
-    ctx.font = `700 ${isNarrow ? '9.5px' : '10.5px'} ui-monospace, SFMono-Regular, Menlo, monospace`;
-    ctx.textAlign = dir > 0 ? 'left' : 'right';
+    ctx.font = `700 ${isNarrow ? '9.5px' : '10.5px'} ${FONT}`;
+    ctx.textAlign = dir > 0 ? 'right' : 'left';
     ctx.textBaseline = 'middle';
-    const textX = clamp(
-      x1 + dir * Math.max(8, Math.abs(dx) * 0.45),
-      fbdLeft + 6,
-      fbdLeft + fbdWidth - 6
-    );
-    ctx.fillText(label, textX, y1 + labelOffsetY);
+    // Captions sit above the block, each in its own corner of the panel
+    ctx.fillText(label, dir > 0 ? fbdLeft + fbdWidth - 4 : fbdLeft + 4, blockY - 11);
   };
 
   const maxArrowLen = Math.max(22, (fbdWidth - blockW) * 0.46);
@@ -947,8 +941,7 @@ function renderFrictionCanvas(
     blockY + blockH * 0.44,
     pullLen,
     COLORS.yellow,
-    `Fтяг`,
-    -14
+    'Fтяги'
   );
 
   // Friction arrow F_тр to the left
@@ -957,13 +950,12 @@ function renderFrictionCanvas(
     groundY - 7,
     -fricLen,
     isSliding ? COLORS.red : COLORS.mint,
-    `Fтр`,
-    -13
+    'Fтр'
   );
 
   // Bottom FBD telemetry readout
   ctx.fillStyle = COLORS.tick;
-  ctx.font = `600 ${isNarrow ? '9.5px' : '10.5px'} ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.font = `600 ${isNarrow ? '9.5px' : '10.5px'} ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillText(`N = ${NORMAL_N.toFixed(1)} Н`, fbdCenterX, groundY + 14);
@@ -1053,6 +1045,12 @@ export function TheoryInteractiveWidget({ topicId }: { topicId: string }) {
 
     draw();
 
+    let disposed = false;
+    // Canvas text does not update by itself once the web font arrives
+    document.fonts?.ready.then(() => {
+      if (!disposed) draw();
+    });
+
     const observer = new ResizeObserver(draw);
     observer.observe(wrap);
 
@@ -1077,6 +1075,7 @@ export function TheoryInteractiveWidget({ topicId }: { topicId: string }) {
     }
 
     return () => {
+      disposed = true;
       observer.disconnect();
       if (rafId) window.cancelAnimationFrame(rafId);
     };
@@ -1333,7 +1332,7 @@ export function TheoryInteractiveWidget({ topicId }: { topicId: string }) {
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          style={{ touchAction: 'none', cursor: 'ew-resize' }}
+          style={{ touchAction: 'pan-y', cursor: 'ew-resize' }}
         />
       </div>
 

@@ -76,6 +76,7 @@ export function PatchPanel({
             cardClass += ' patch-card--correct';
           } else if (isWrong) {
             cardClass += ' patch-card--wrong';
+            if (isChosen && !isPatched) cardClass += ' patch-card--rechosen';
           } else if (isChosen) {
             cardClass += ' patch-card--chosen';
           }

@@ -33,6 +33,8 @@ const COLORS = {
   panelBorder: 'rgba(158, 180, 214, 0.24)',
 };
 
+const FONT = '"Wix Madefor Display", system-ui, -apple-system, sans-serif';
+
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, value));
@@ -189,7 +191,7 @@ function drawGridAndAxes(ctx: CanvasRenderingContext2D, vp: Viewport): void {
   const yStep = niceStep(yMax - yMin, rect.height < 240 ? 4 : 6);
 
   ctx.save();
-  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.font = `600 11px ${FONT}`;
 
   // Vertical grid lines & x ticks
   const firstX = Math.ceil(xMin / xStep) * xStep;
@@ -346,8 +348,7 @@ function drawHorizontalTarget(
   ctx: CanvasRenderingContext2D,
   vp: Viewport,
   y: number,
-  color: string,
-  label: string
+  color: string
 ): void {
   const py = toPxY(y, vp);
   if (py < vp.rect.top || py > vp.rect.top + vp.rect.height) return;
@@ -361,13 +362,71 @@ function drawHorizontalTarget(
   ctx.moveTo(vp.rect.left, py);
   ctx.lineTo(vp.rect.left + vp.rect.width, py);
   ctx.stroke();
+  ctx.restore();
+}
 
-  ctx.globalAlpha = 0.92;
+/** Two-line caption in the right gutter: it never shares pixels with the curves. */
+function drawGutterTag(
+  ctx: CanvasRenderingContext2D,
+  vp: Viewport,
+  y: number,
+  color: string,
+  caption: string,
+  value: string
+): void {
+  const right = vp.rect.left + vp.rect.width;
+  const py = toPxY(y, vp);
+  if (py < vp.rect.top || py > vp.rect.top + vp.rect.height) return;
+  const cy = clamp(py, vp.rect.top + 14, vp.rect.top + vp.rect.height - 14);
+
+  ctx.save();
   ctx.fillStyle = color;
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.textAlign = 'right';
-  ctx.textBaseline = y >= 0 ? 'bottom' : 'top';
-  ctx.fillText(label, vp.rect.left + vp.rect.width - 8, py + (y >= 0 ? -4 : 4));
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `600 10px ${FONT}`;
+  ctx.fillText(caption, right + 13, cy - 7);
+  ctx.font = `800 13px ${FONT}`;
+  ctx.fillText(value, right + 13, cy + 7);
+  ctx.restore();
+}
+
+function drawNewtonLeibnizGap(
+  ctx: CanvasRenderingContext2D,
+  vp: Viewport,
+  eps: number,
+  timeSec: number
+): void {
+  const pulse = 0.5 + 0.5 * Math.sin(timeSec * 3.4);
+
+  // Highlight +/- eps gap around x = 0 asymptote
+  const epsLeftPx = toPxX(-eps, vp);
+  const epsRightPx = toPxX(eps, vp);
+  const asymPx = toPxX(0, vp);
+
+  ctx.save();
+  ctx.fillStyle = `rgba(245, 158, 11, ${0.1 + pulse * 0.06})`;
+  ctx.fillRect(epsLeftPx, vp.rect.top, epsRightPx - epsLeftPx, vp.rect.height);
+
+  // Dashed +/- eps walls
+  ctx.strokeStyle = COLORS.warn;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 4]);
+  for (const px of [epsLeftPx, epsRightPx]) {
+    ctx.beginPath();
+    ctx.moveTo(px, vp.rect.top);
+    ctx.lineTo(px, vp.rect.top + vp.rect.height);
+    ctx.stroke();
+  }
+
+  // Asymptote x = 0
+  ctx.strokeStyle = '#F8FAFC';
+  ctx.globalAlpha = 0.55;
+  ctx.setLineDash([3, 4]);
+  ctx.beginPath();
+  ctx.moveTo(asymPx, vp.rect.top);
+  ctx.lineTo(asymPx, vp.rect.top + vp.rect.height);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
   ctx.restore();
 }
 
@@ -375,13 +434,11 @@ function drawNewtonLeibnizExtras(
   ctx: CanvasRenderingContext2D,
   vp: Viewport,
   mode: SimMode,
-  eps: number,
-  timeSec: number
+  eps: number
 ): void {
   const showReality = mode === 'reality' || mode === 'compare';
   const showBug = mode === 'bug' || mode === 'compare';
   const zeroY = toPxY(0, vp);
-  const pulse = 0.5 + 0.5 * Math.sin(timeSec * 3.4);
 
   // Shade positive area under 1/x^2 on [-1, -eps] and [eps, 1]
   if (showReality) {
@@ -429,6 +486,9 @@ function drawNewtonLeibnizExtras(
     const rectH = yBottom - yTop;
 
     ctx.save();
+    // Opaque base hides the gap markers, so the caption stays clean
+    ctx.fillStyle = COLORS.bg;
+    ctx.fillRect(xLeft, yTop, rectW, rectH);
     ctx.fillStyle = COLORS.bugFill;
     ctx.fillRect(xLeft, yTop, rectW, rectH);
 
@@ -451,79 +511,19 @@ function drawNewtonLeibnizExtras(
     ctx.lineWidth = 2;
     ctx.strokeRect(xLeft, yTop, rectW, rectH);
 
-    // Warning badge inside/over the absurd rectangle
-    const badgeText = '⚠ БАГ: ∫ = -2 (площадь < 0!)';
-    ctx.font = '700 11px system-ui, -apple-system, sans-serif';
-    const textW = ctx.measureText(badgeText).width;
-    const badgeW = Math.min(rectW - 8, textW + 18);
-    const badgeH = 22;
-    const badgeX = (xLeft + xRight - badgeW) / 2;
-    const badgeY = yTop + (rectH - badgeH) / 2;
-
-    ctx.fillStyle = 'rgba(18, 8, 12, 0.88)';
-    ctx.strokeStyle = COLORS.bug;
-    ctx.lineWidth = 1.25;
-    roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 6);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#FCA5A5';
+    const captions = ['Ошибка: ∫ = −2, площадь < 0', 'Ошибка: ∫ = −2', '∫ = −2'];
+    ctx.font = `800 11px ${FONT}`;
+    const caption =
+      captions.find((c) => ctx.measureText(c).width + 20 <= rectW) ?? captions[2];
+    const textW = ctx.measureText(caption).width;
+    ctx.fillStyle = '#2A0F16';
+    ctx.fillRect((xLeft + xRight - textW) / 2 - 7, yTop + 2, textW + 14, rectH - 4);
+    ctx.fillStyle = '#FFB4AD';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(badgeText, (xLeft + xRight) / 2, badgeY + badgeH / 2 + 0.5, badgeW - 10);
+    ctx.fillText(caption, (xLeft + xRight) / 2, yTop + rectH / 2 + 0.5);
     ctx.restore();
   }
-
-  // Highlight +/- eps gap around x = 0 asymptote
-  const epsLeftPx = toPxX(-eps, vp);
-  const epsRightPx = toPxX(eps, vp);
-  const asymPx = toPxX(0, vp);
-
-  ctx.save();
-  ctx.fillStyle = `rgba(245, 158, 11, ${0.1 + pulse * 0.06})`;
-  ctx.fillRect(epsLeftPx, vp.rect.top, epsRightPx - epsLeftPx, vp.rect.height);
-
-  // Dashed +/- eps walls
-  ctx.strokeStyle = COLORS.warn;
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([5, 4]);
-  for (const px of [epsLeftPx, epsRightPx]) {
-    ctx.beginPath();
-    ctx.moveTo(px, vp.rect.top);
-    ctx.lineTo(px, vp.rect.top + vp.rect.height);
-    ctx.stroke();
-  }
-
-  // Asymptote x = 0
-  ctx.strokeStyle = '#F8FAFC';
-  ctx.globalAlpha = 0.55;
-  ctx.setLineDash([3, 4]);
-  ctx.beginPath();
-  ctx.moveTo(asymPx, vp.rect.top);
-  ctx.lineTo(asymPx, vp.rect.top + vp.rect.height);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
-  // Gap label badge
-  const gapLabel = `разрыв x=0 · вырез ±${eps.toFixed(2)}`;
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-  const gw = ctx.measureText(gapLabel).width + 16;
-  const gx = clamp(asymPx - gw / 2, vp.rect.left + 6, vp.rect.left + vp.rect.width - gw - 6);
-  const gy = vp.rect.top + 8;
-
-  ctx.fillStyle = COLORS.panelBg;
-  ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([]);
-  roundRect(ctx, gx, gy, gw, 22, 6);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = '#FCD34D';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(gapLabel, gx + gw / 2, gy + 11.5);
-  ctx.restore();
 }
 
 function drawSqrtDomainOverlay(
@@ -622,35 +622,65 @@ function drawProbeCrosshair(
   if (showBug) drawPoint(bugY, COLORS.bug);
   if (showReality) drawPoint(realY, COLORS.reality);
 
+  ctx.restore();
+
   const isEquivHole = caseId === 'math-equiv-sum' && Math.abs(probeX) < 1e-4;
-  // Top-right probe readout pill
-  const parts: string[] = [`x₀=${Math.abs(probeX) >= 10 ? probeX.toFixed(0) : probeX.toFixed(2)}`];
+  const format = (val: number | null) =>
+    val !== null && Number.isFinite(val) ? val.toFixed(3) : 'нет';
+  const segments: ReadoutSegment[] = [
+    {
+      text: `x₀ = ${Math.abs(probeX) >= 10 ? probeX.toFixed(0) : probeX.toFixed(2)}`,
+      color: '#E2E8F0',
+    },
+  ];
   if (showReality) {
-    parts.push(
-      `П:${isEquivHole ? 'не опред.' : realY !== null && Number.isFinite(realY) ? realY.toFixed(3) : 'ОДЗ'}`
-    );
+    segments.push({
+      text: `верно ${isEquivHole ? '0/0' : format(realY)}`,
+      color: COLORS.reality,
+    });
   }
   if (showBug) {
-    parts.push(`Б:${bugY !== null && Number.isFinite(bugY) ? bugY.toFixed(3) : 'ОДЗ'}`);
+    segments.push({ text: `ошибка ${format(bugY)}`, color: '#FF7B72' });
   }
+  drawReadout(ctx, vp, segments);
+}
 
-  const label = parts.join(' · ');
-  ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-  const tw = ctx.measureText(label).width + 16;
-  const rx = vp.rect.left + vp.rect.width - tw;
-  const ry = vp.rect.top >= 60 ? 37 : 10;
+interface ReadoutSegment {
+  text: string;
+  color: string;
+}
+
+/** Colour-coded pill in the header area, right-aligned and always above the plot. */
+function drawReadout(
+  ctx: CanvasRenderingContext2D,
+  vp: Viewport,
+  segments: ReadoutSegment[]
+): void {
+  ctx.save();
+  ctx.font = `700 11px ${FONT}`;
+  const gap = 12;
+  const widths = segments.map((s) => ctx.measureText(s.text).width);
+  const total = widths.reduce((a, b) => a + b, 0) + gap * (segments.length - 1) + 18;
+  const isTwoRow = vp.rect.top >= 60;
+  // On narrow screens the pill sits on its own row under the legend
+  const rx = isTwoRow ? vp.rect.left : ctx.canvas.clientWidth - 14 - total;
+  const ry = isTwoRow ? 38 : 10;
 
   ctx.fillStyle = COLORS.panelBg;
   ctx.strokeStyle = COLORS.panelBorder;
   ctx.lineWidth = 1;
-  roundRect(ctx, rx, ry, tw, 24, 6);
+  roundRect(ctx, rx, ry, total, 24, 6);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#E2E8F0';
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, rx + tw / 2, ry + 12.5);
+  let cx = rx + 9;
+  segments.forEach((s, i) => {
+    ctx.fillStyle = s.color;
+    ctx.fillText(s.text, cx, ry + 12.5);
+    cx += widths[i] + gap;
+  });
   ctx.restore();
 }
 
@@ -696,11 +726,11 @@ function drawLegend(
   const showBug = mode === 'bug' || mode === 'compare';
 
   ctx.save();
-  ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+  ctx.font = `700 11px ${FONT}`;
 
   const items: Array<{ label: string; color: string; dashed: boolean }> = [];
   if (showReality) items.push({ label: 'ПРАВДА', color: COLORS.reality, dashed: false });
-  if (showBug) items.push({ label: 'БАГ', color: COLORS.bug, dashed: true });
+  if (showBug) items.push({ label: 'ОШИБКА', color: COLORS.bug, dashed: true });
 
   const itemWidths = items.map((it) => 22 + ctx.measureText(it.label).width);
   const gap = 12;
@@ -755,6 +785,37 @@ function roundRect(
   ctx.closePath();
 }
 
+interface PlotPads {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+function getPlotPads(caseId: string, width: number): PlotPads {
+  return {
+    left: width < 420 ? 40 : 54,
+    right: caseId === 'math-newton-leibniz' ? 18 : 56,
+    top: width < 520 ? 72 : 46,
+    bottom: 32,
+  };
+}
+
+/** Maps a pointer position on the canvas to the x coordinate of the plot under it. */
+export function canvasXToMathX(
+  caseId: string,
+  canvasX: number,
+  width: number,
+  params: Record<string, number>
+): number | null {
+  const spec = MATH_CURVE_SPECS[caseId];
+  if (!spec) return null;
+  const { xMin, xMax } = spec.getDomain(params);
+  const pads = getPlotPads(caseId, width);
+  const plotW = Math.max(40, width - pads.left - pads.right);
+  return xMin + clamp((canvasX - pads.left) / plotW, 0, 1) * (xMax - xMin);
+}
+
 export function drawMathSimulation(
   canvas: HTMLCanvasElement,
   caseId: string,
@@ -788,17 +849,14 @@ export function drawMathSimulation(
   if (!spec) return;
 
   const domain = spec.getDomain(params);
-  const padLeft = width < 420 ? 44 : 54;
-  const padRight = 18;
-  const padTop = width < 470 ? 68 : 44;
-  const padBottom = 32;
+  const pads = getPlotPads(caseId, width);
 
   const vp: Viewport = {
     rect: {
-      left: padLeft,
-      top: padTop,
-      width: Math.max(40, width - padLeft - padRight),
-      height: Math.max(40, height - padTop - padBottom),
+      left: pads.left,
+      top: pads.top,
+      width: Math.max(40, width - pads.left - pads.right),
+      height: Math.max(40, height - pads.top - pads.bottom),
     },
     xMin: domain.xMin,
     xMax: domain.xMax,
@@ -825,28 +883,19 @@ export function drawMathSimulation(
     drawEnvelope(ctx, vp, domain.envelope);
   }
 
-  if (showReality && domain.targetRealityY !== undefined) {
-    drawHorizontalTarget(
-      ctx,
-      vp,
-      domain.targetRealityY,
-      COLORS.reality,
-      `lim = ${domain.targetRealityY}`
-    );
+  const hasRealTarget = showReality && domain.targetRealityY !== undefined;
+  const hasBugTarget = showBug && domain.targetBugY !== undefined;
+  if (hasRealTarget) {
+    drawHorizontalTarget(ctx, vp, domain.targetRealityY!, COLORS.reality);
   }
-
-  if (showBug && domain.targetBugY !== undefined && caseId === 'math-sqrt-sign') {
-    drawHorizontalTarget(
-      ctx,
-      vp,
-      domain.targetBugY,
-      COLORS.bug,
-      `баг = +${domain.targetBugY}`
-    );
+  if (hasBugTarget) {
+    drawHorizontalTarget(ctx, vp, domain.targetBugY!, COLORS.bug);
   }
 
   if (caseId === 'math-newton-leibniz') {
-    drawNewtonLeibnizExtras(ctx, vp, mode, clamp(params.eps ?? 0.22, 0.04, 0.7), timeSec);
+    const eps = clamp(params.eps ?? 0.22, 0.04, 0.7);
+    drawNewtonLeibnizGap(ctx, vp, eps, timeSec);
+    drawNewtonLeibnizExtras(ctx, vp, mode, eps);
   }
 
   if (showReality) {
@@ -866,4 +915,17 @@ export function drawMathSimulation(
   // Overlays drawn cleanly outside/above clip
   drawProbeCrosshair(ctx, vp, spec, caseId, mode, params, domain.probeX, timeSec);
   drawLegend(ctx, vp.rect.left, mode);
+
+  const signed = (val: number) => (val < 0 ? `−${Math.abs(val)}` : String(val));
+  if (hasRealTarget) {
+    drawGutterTag(ctx, vp, domain.targetRealityY!, COLORS.reality, 'предел', signed(domain.targetRealityY!));
+  }
+  if (hasBugTarget) {
+    drawGutterTag(ctx, vp, domain.targetBugY!, '#FF7B72', 'ошибка', signed(domain.targetBugY!));
+  }
+  if (caseId === 'math-newton-leibniz') {
+    drawReadout(ctx, vp, [
+      { text: `Вырез у разрыва x = 0: ±${domain.probeX.toFixed(2)}`, color: '#FCD34D' },
+    ]);
+  }
 }

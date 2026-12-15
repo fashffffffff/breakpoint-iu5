@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Pause, Play, RotateCcw, SlidersHorizontal, Smartphone } from 'lucide-react';
+import { MoveHorizontal, Pause, Play, RotateCcw, SlidersHorizontal, Smartphone } from 'lucide-react';
 import type { DebugCase, ParamControl, SimMode } from '../data/types';
-import { drawMathSimulation } from '../engine/mathSim';
+import { canvasXToMathX, drawMathSimulation } from '../engine/mathSim';
 import { createPhysicsSimulation, type PhysicsSimController } from '../engine/physicsSim';
 import { isGyroSupported, startInclineGyro } from '../platform/gyro';
 import { playTone } from '../platform/sound';
@@ -22,7 +22,7 @@ interface SimViewportProps {
 }
 
 const MODE_OPTIONS: Array<{ value: SimMode; label: string; btnClass: string }> = [
-  { value: 'bug', label: 'БАГ', btnClass: 'mode-switch__btn--bug' },
+  { value: 'bug', label: 'ОШИБКА', btnClass: 'mode-switch__btn--bug' },
   { value: 'compare', label: 'СРАВНИТЬ', btnClass: 'mode-switch__btn--compare' },
   { value: 'reality', label: 'ПРАВДА', btnClass: 'mode-switch__btn--reality' },
 ];
@@ -31,6 +31,12 @@ const RESET_ON_RELEASE_CASES = new Set([
   'phys-pendulum-angle',
   'phys-loop-the-loop',
   'phys-inelastic-energy',
+]);
+
+const VERTICAL_DRAG_CASES = new Set([
+  'phys-static-friction',
+  'phys-pendulum-angle',
+  'phys-loop-the-loop',
 ]);
 
 function snapToControl(raw: number, ctrl: ParamControl): number {
@@ -53,6 +59,19 @@ function snapToControl(raw: number, ctrl: ParamControl): number {
   return Math.round(snapped * factor) / factor;
 }
 
+/** The probe slider must not run past the currently visible part of the plot. */
+function limitProbeRange(ctrl: ParamControl, params: Record<string, number>): ParamControl {
+  if (ctrl.key !== 'probeX') return ctrl;
+  if (params.zoom !== undefined) {
+    const edge = Math.min(ctrl.max, params.zoom);
+    return { ...ctrl, min: -edge, max: edge };
+  }
+  if (params.horizon !== undefined) {
+    return { ...ctrl, max: Math.min(ctrl.max, params.horizon) };
+  }
+  return ctrl;
+}
+
 export function SimViewport({
   debugCase,
   mode,
@@ -68,7 +87,6 @@ export function SimViewport({
   const [replayNonce, setReplayNonce] = useState(0);
   const [isShaking, setIsShaking] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [hasDragged, setHasDragged] = useState(false);
   const [gyroActive, setGyroActive] = useState(false);
   const [gyroNote, setGyroNote] = useState<string | null>(null);
 
@@ -96,7 +114,6 @@ export function SimViewport({
     setIsPlaying(true);
     setIsShaking(false);
     setIsDragging(false);
-    setHasDragged(false);
     draggingRef.current = false;
 
     gyroEpochRef.current += 1;
@@ -230,31 +247,20 @@ export function SimViewport({
     [debugCase, params]
   );
 
-  const applyCanvasPointer = (nx: number, ny: number, isInitial: boolean) => {
+  const applyCanvasPointer = (nx: number, ny: number, width: number, isInitial: boolean) => {
     let targetKey: string | null = null;
     let rawValue = 0;
 
     switch (debugCase.id) {
-      case 'math-equiv-sum': {
-        const zoom = paramsRef.current.zoom ?? 0.7;
-        targetKey = 'probeX';
-        rawValue = (nx * 2 - 1) * zoom;
-        break;
-      }
-      case 'math-lhopital-trap': {
-        const horizon = paramsRef.current.horizon ?? 40;
-        targetKey = 'probeX';
-        rawValue = 2 + nx * (horizon - 2);
-        break;
-      }
-      case 'math-sqrt-sign': {
-        targetKey = 'probeX';
-        rawValue = -60 + nx * 56;
-        break;
-      }
+      case 'math-equiv-sum':
+      case 'math-lhopital-trap':
+      case 'math-sqrt-sign':
       case 'math-newton-leibniz': {
-        targetKey = 'eps';
-        rawValue = 0.04 + Math.abs(nx - 0.5) * 2 * (0.7 - 0.04);
+        const x = canvasXToMathX(debugCase.id, nx * width, width, paramsRef.current);
+        if (x === null) return;
+        const isEps = debugCase.id === 'math-newton-leibniz';
+        targetKey = isEps ? 'eps' : 'probeX';
+        rawValue = isEps ? Math.abs(x) : x;
         break;
       }
       case 'phys-static-friction': {
@@ -302,12 +308,12 @@ export function SimViewport({
 
   const getNormalizedPointer = (
     e: ReactPointerEvent<HTMLCanvasElement>
-  ): { nx: number; ny: number } | null => {
+  ): { nx: number; ny: number; width: number } | null => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
     const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-    return { nx, ny };
+    return { nx, ny, width: rect.width };
   };
 
   const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -322,15 +328,14 @@ export function SimViewport({
 
     draggingRef.current = true;
     setIsDragging(true);
-    setHasDragged(true);
-    applyCanvasPointer(norm.nx, norm.ny, true);
+    applyCanvasPointer(norm.nx, norm.ny, norm.width, true);
   };
 
   const handleCanvasPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!draggingRef.current) return;
     const norm = getNormalizedPointer(e);
     if (!norm) return;
-    applyCanvasPointer(norm.nx, norm.ny, false);
+    applyCanvasPointer(norm.nx, norm.ny, norm.width, false);
   };
 
   const handleCanvasPointerEnd = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -431,13 +436,15 @@ export function SimViewport({
 
   const statusMeta =
     mode === 'bug'
-      ? { color: 'var(--red)', text: 'СИГНАЛ: БАГ' }
+      ? { color: 'var(--red)', text: 'С ОШИБКОЙ' }
       : mode === 'compare'
         ? { color: 'var(--yellow)', text: 'СРАВНЕНИЕ' }
         : { color: 'var(--mint)', text: 'ПРАВДА' };
 
   const dragHintLabel =
-    debugCase.subject === 'physics' ? 'Потяни объект' : 'Тяни на графике';
+    debugCase.subject === 'physics'
+      ? 'Потяни прямо на сцене или двигай ползунки ниже'
+      : 'Веди по графику пальцем или мышью';
 
   return (
     <section
@@ -469,7 +476,7 @@ export function SimViewport({
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="sim-controls">
           <div className="mode-switch" role="group" aria-label="Режим отображения">
             {MODE_OPTIONS.map((opt) => (
               <button
@@ -516,7 +523,7 @@ export function SimViewport({
             title="Повторить запуск"
           >
             <RotateCcw size={14} aria-hidden="true" />
-            <span>Повтор</span>
+            <span className="sim-replay-label">Повтор</span>
           </button>
         </div>
       </div>
@@ -529,20 +536,21 @@ export function SimViewport({
           onPointerUp={handleCanvasPointerEnd}
           onPointerCancel={handleCanvasPointerEnd}
           style={{
-            touchAction: 'none',
+            // Horizontal-only scenes keep native vertical page scroll on phones
+            touchAction: VERTICAL_DRAG_CASES.has(debugCase.id) ? 'none' : 'pan-y',
             cursor: isDragging ? 'grabbing' : 'grab',
           }}
         />
-        {!hasDragged && (
-          <div className="canvas-drag-hint" aria-hidden="true">
-            {dragHintLabel}
-          </div>
-        )}
         {scanSweepKey > 0 && <div key={scanSweepKey} className="scanline-sweep" />}
         {bugShakeKey > 0 && (
           <div key={bugShakeKey} className="fracture-flash" aria-hidden="true" />
         )}
         <ParticleBurst burstKey={patchBurstKey} />
+      </div>
+
+      <div className="canvas-drag-hint">
+        <MoveHorizontal size={14} aria-hidden="true" />
+        <span>{dragHintLabel}</span>
       </div>
 
       {sensors.length > 0 && (
@@ -642,7 +650,8 @@ export function SimViewport({
             )}
           </div>
 
-          {debugCase.paramControls.map((ctrl) => {
+          {debugCase.paramControls.map((baseCtrl) => {
+            const ctrl = limitProbeRange(baseCtrl, params);
             const val = params[ctrl.key] ?? debugCase.defaultParams[ctrl.key] ?? ctrl.min;
             const sliderId = `slider-${debugCase.id}-${ctrl.key}`;
             return (

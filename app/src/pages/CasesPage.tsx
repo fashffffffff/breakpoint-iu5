@@ -288,7 +288,7 @@ export function CasesPage({
               >
                 <span>{item.shortTag}</span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  Дебажить
+                  Разобрать
                   <ArrowRight size={15} aria-hidden="true" />
                 </span>
               </div>

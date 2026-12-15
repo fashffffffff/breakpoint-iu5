@@ -21,6 +21,8 @@ interface TelegramWebApp {
   };
   ready?: () => void;
   expand?: () => void;
+  isVersionAtLeast?: (version: string) => boolean;
+  disableVerticalSwipes?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   openTelegramLink?: (url: string) => void;
@@ -32,6 +34,42 @@ export interface TelegramInitInfo {
   isTelegram: boolean;
   startParam?: string;
   userFirstName?: string;
+}
+
+const SDK_URL = 'https://telegram.org/js/telegram-web-app.js';
+const SDK_TIMEOUT_MS = 4000;
+
+function isLaunchedByTelegram(): boolean {
+  if (/tgWebApp/.test(window.location.hash + window.location.search)) return true;
+  if ('TelegramWebviewProxy' in window) return true;
+  try {
+    // The SDK keeps its launch params here, they survive a page reload
+    return window.sessionStorage.getItem('__telegram__initParams') !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The SDK is loaded only inside Telegram: in a plain browser a slow or blocked
+ * telegram.org must not hold back the whole site. Never rejects.
+ */
+export function loadTelegramSdk(): Promise<void> {
+  if (typeof window === 'undefined' || getWebApp() || !isLaunchedByTelegram()) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const script = document.createElement('script');
+    const timer = window.setTimeout(resolve, SDK_TIMEOUT_MS);
+    const finish = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    script.src = SDK_URL;
+    script.onload = finish;
+    script.onerror = finish;
+    document.head.appendChild(script);
+  });
 }
 
 function getWebApp(): TelegramWebApp | undefined {
@@ -56,6 +94,8 @@ export function initTelegramApp(): TelegramInitInfo {
   try {
     wa?.ready?.();
     wa?.expand?.();
+    // Otherwise dragging a pendulum down collapses the Mini App
+    if (wa?.isVersionAtLeast?.('7.7')) wa.disableVerticalSwipes?.();
     wa?.setHeaderColor?.('#09172E');
     wa?.setBackgroundColor?.('#09172E');
   } catch {

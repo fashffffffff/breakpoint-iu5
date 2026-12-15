@@ -54,7 +54,7 @@
   flex-wrap: wrap;
 }
 
-/* Segmented Engineering Switch (БАГ / СРАВНИТЬ / ПРАВДА) */
+/* Segmented Engineering Switch (ОШИБКА / СРАВНИТЬ / ПРАВДА) */
 .mode-switch {
   display: inline-flex;
   border: 2px solid var(--border-dark);
@@ -210,20 +210,24 @@
   }
 }
 
+/* Lives under the canvas: an overlay would cover axis labels */
 .canvas-drag-hint {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 3;
-  pointer-events: none;
-  padding: 4px 9px;
-  border-radius: 4px;
-  background: rgba(9, 23, 46, 0.86);
-  border: 1.5px solid rgba(255, 212, 71, 0.65);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  background: #0a1830;
+  border-top: 1.5px solid var(--border-blueprint);
   color: var(--yellow);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.sim-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .gyro-bar {
@@ -564,6 +568,10 @@
   background: #fff1f0;
 }
 
+.patch-card--rechosen {
+  box-shadow: 3px 3px 0 var(--red);
+}
+
 .patch-card--correct {
   border-color: var(--mint-ink);
   background: #e9fcf3;
@@ -613,9 +621,23 @@
 }
 
 @media (max-width: 540px) {
+  .sim-controls {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .sim-controls .mode-switch {
+    flex: 1;
+  }
+  .sim-controls .mode-switch__btn {
+    flex: 1;
+    padding: 7px 4px;
+  }
+  .sim-replay-label {
+    display: none;
+  }
   .sim-canvas-wrap {
     aspect-ratio: 4 / 3;
-    min-height: 220px;
+    min-height: 330px;
   }
   .step-row {
     grid-template-columns: 30px minmax(0, 1fr);
