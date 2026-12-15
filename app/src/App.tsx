@@ -40,10 +40,19 @@ function parseSubjectParam(raw: string | null): 'all' | Subject {
   return raw === 'math' || raw === 'physics' ? raw : 'all';
 }
 
+/** A malformed "%" in a shared link must not crash the whole app. */
+function safeDecode(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 function parseHashRoute(rawHash: string): AppRoute {
   const cleaned = rawHash.replace(/^#/, '');
   const [pathPart, queryPart = ''] = cleaned.split('?');
-  const path = pathPart.startsWith('/') ? pathPart : `/${pathPart}`;
+  const path = safeDecode(pathPart.startsWith('/') ? pathPart : `/${pathPart}`);
 
   if (path === '/' || path === '') {
     return { section: 'home' };
@@ -54,7 +63,7 @@ function parseHashRoute(rawHash: string): AppRoute {
   }
 
   if (path.startsWith('/theory/')) {
-    const topicId = decodeURIComponent(path.slice('/theory/'.length)).replace(
+    const topicId = path.slice('/theory/'.length).replace(
       /\/+$/,
       ''
     );
@@ -70,7 +79,12 @@ function parseHashRoute(rawHash: string): AppRoute {
         : undefined;
     const subject = parseSubjectParam(params.get('subject'));
     const problemId = params.get('problem') ?? undefined;
-    return { section: 'practice', tab, subject, problemId };
+    return {
+      section: 'practice',
+      tab: tab ?? (problemId ? 'problems' : undefined),
+      subject,
+      problemId,
+    };
   }
 
   if (path === '/blitz') {
@@ -86,7 +100,7 @@ function parseHashRoute(rawHash: string): AppRoute {
   }
 
   if (path.startsWith('/debug/')) {
-    const caseId = decodeURIComponent(path.slice('/debug/'.length)).replace(
+    const caseId = path.slice('/debug/'.length).replace(
       /\/+$/,
       ''
     );
@@ -319,6 +333,7 @@ export function App() {
 
         {route.section === 'debug' && (
           <DebugPage
+            key={route.caseId}
             caseId={route.caseId}
             solvedIds={solvedIds}
             onMarkSolved={handleMarkSolved}

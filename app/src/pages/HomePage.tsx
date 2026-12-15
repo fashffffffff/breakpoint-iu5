@@ -61,12 +61,12 @@ export function HomePage({
               gap: '12px',
             }}
           >
-            <span className="marker-sticker">БАГ НА ШАГЕ 2</span>
+            <span className="marker-sticker">ОШИБКА НА ШАГЕ 2</span>
 
             <svg
               className="bp-stamp"
               viewBox="0 0 120 120"
-              aria-label="МГТУ ИУ5 • НЕ ЗУБРИ • ДЕБАЖЬ"
+              aria-label="МГТУ ИУ5 • НЕ ЗУБРИ • ПОЙМИ"
             >
               <defs>
                 <path
@@ -115,7 +115,7 @@ export function HomePage({
                 letterSpacing="2.2"
               >
                 <textPath href="#bp-stamp-ring" startOffset="0%">
-                  МГТУ ИУ5 • НЕ ЗУБРИ • ДЕБАЖЬ •
+                  МГТУ ИУ5 • НЕ ЗУБРИ • ПОЙМИ •
                 </textPath>
               </text>
             </svg>
@@ -133,10 +133,10 @@ export function HomePage({
               onClick={handleDotToggle}
               aria-label={
                 isReality
-                  ? 'О (модель починена, нажмите чтобы вернуть сравнение с багом)'
-                  : 'О (показано сравнение с багом, нажмите чтобы включить правду)'
+                  ? 'О (показан верный график, нажмите чтобы вернуть сравнение с ошибкой)'
+                  : 'О (показано сравнение с ошибкой, нажмите чтобы оставить верный график)'
               }
-              title="Нажми, чтобы переключить сравнение и правду"
+              title="Нажми, чтобы переключить сравнение и верный график"
             >
               <span className="sr-only">О</span>
             </button>
@@ -152,8 +152,8 @@ export function HomePage({
             }}
           >
             {isReality
-              ? 'Точка зелёная: осталась только проверенная модель. Нажми на ●, чтобы сравнить с багом.'
-              : 'Нажми на красный ● в заголовке, чтобы убрать баг и оставить правду на осциллографе.'}
+              ? 'Точка зелёная: осталась только проверенная модель. Нажми на ●, чтобы сравнить с ошибкой.'
+              : 'Нажми на красный ● в заголовке, чтобы убрать ошибку и оставить верный график.'}
           </p>
 
           <p className="hero-lead">
@@ -178,7 +178,7 @@ export function HomePage({
               onClick={() => go(`#/debug/${heroFallbackCaseId}`, 'medium')}
             >
               <Crosshair size={18} aria-hidden="true" />
-              <span>Поймать баг в дебаггере</span>
+              <span>Найти ошибку в решении</span>
             </button>
           </div>
         </div>
@@ -263,7 +263,7 @@ export function HomePage({
             <ArrowRight size={17} aria-hidden="true" />
           </div>
           <div style={{ fontSize: '0.88rem', color: 'var(--text-light-muted)' }}>
-            8 живых разломов на осциллографе, 10 задач с подсказками и блиц-свайп 60с
+            8 разборов ошибок с графиками, 10 задач с подсказками и блиц-свайп 60с
           </div>
           <div
             style={{

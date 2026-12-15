@@ -59,13 +59,13 @@ export function PatchPanel({
           }}
         >
           <Wrench size={17} aria-hidden="true" />
-          <span>{isPatched ? 'Патч применён к модели' : 'Выбери патч для шага'}</span>
+          <span>{isPatched ? 'Ошибка исправлена' : 'Как исправить этот шаг?'}</span>
         </div>
 
-        {isPatched && <span className="patched-stamp">ПОЧИНЕНО</span>}
+        {isPatched && <span className="patched-stamp">РЕШЕНО</span>}
       </div>
 
-      <div className="patch-list" role="radiogroup" aria-label="Варианты патча">
+      <div className="patch-list" role="radiogroup" aria-label="Как исправить этот шаг">
         {debugCase.patches.map((patch) => {
           const isChosen = selectedPatchId === patch.id;
           const isWrong = wrongPatchIds.includes(patch.id);
@@ -76,6 +76,7 @@ export function PatchPanel({
             cardClass += ' patch-card--correct';
           } else if (isWrong) {
             cardClass += ' patch-card--wrong';
+            if (isChosen && !isPatched) cardClass += ' patch-card--rechosen';
           } else if (isChosen) {
             cardClass += ' patch-card--chosen';
           }
@@ -131,7 +132,7 @@ export function PatchPanel({
             disabled={!selectedPatchId}
             onClick={onApplyPatch}
           >
-            Применить патч
+            Исправить
           </button>
         </div>
       )}

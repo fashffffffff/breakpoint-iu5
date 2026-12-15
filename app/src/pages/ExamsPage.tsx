@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { MathTex } from '../components/MathTex';
 import { EXAM_TICKETS } from '../data';
+import { shuffle } from '../data/shuffle';
 import type { ExamQuestion, ExamTicket, Subject } from '../data/types';
 import { playTone } from '../platform/sound';
 import { hapticFeedback, shareToTelegram } from '../platform/telegram';
@@ -192,7 +193,11 @@ export function ExamsPage({
     answersRef.current = {};
     submittedRef.current = false;
 
-    setActiveTicket(ticket);
+    // Fresh option order on every attempt: in the data the correct one always goes first
+    setActiveTicket({
+      ...ticket,
+      questions: ticket.questions.map((q) => ({ ...q, options: shuffle(q.options) })),
+    });
     setQuestionIdx(0);
     setAnswers({});
     setRemainingSec(totalSec);
@@ -240,7 +245,7 @@ export function ExamsPage({
     if (res === 'clipboard') {
       setShareNote('Ссылка на дуэль скопирована в буфер обмена');
     } else if (res === 'window' || res === 'telegram') {
-      setShareNote('Вызов на дуэль отправлен через Telegram');
+      setShareNote('Открыто окно отправки вызова в Telegram');
     }
   };
 
@@ -352,7 +357,7 @@ export function ExamsPage({
           </h1>
           <p style={{ margin: 0, color: 'var(--text-light-muted)', maxWidth: '640px' }}>
             Режим рубежного контроля с таймером и оценкой по бауманской шкале. В
-            каждом билете 3 части: теория (30 б.), поиск бага (35 б.) и задача (35 б.).
+            каждом билете 3 части: теория (30 б.), поиск ошибки (35 б.) и задача (35 б.).
           </p>
         </div>
 
@@ -664,7 +669,7 @@ export function ExamsPage({
                     fontSize: '0.76rem',
                   }}
                 >
-                  {idx + 1}. {q.kind === 'theory' ? 'Теория' : q.kind === 'debug' ? 'Баг' : 'Задача'} ({q.points} б.)
+                  {idx + 1}. {q.kind === 'theory' ? 'Теория' : q.kind === 'debug' ? 'Ошибка' : 'Задача'} ({q.points} б.)
                 </span>
                 {isAnswered && <CheckCircle2 size={14} style={{ flexShrink: 0 }} aria-hidden="true" />}
               </button>

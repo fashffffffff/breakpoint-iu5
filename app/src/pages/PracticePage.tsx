@@ -15,6 +15,7 @@ import {
 import { MathTex } from '../components/MathTex';
 import { SwipeBlitz } from '../components/SwipeBlitz';
 import { ALL_CASES, getTheoryById, PRACTICE_PROBLEMS } from '../data';
+import { shuffle } from '../data/shuffle';
 import { SWIPE_CARDS } from '../data/swipeCards';
 import type { PracticeOption, PracticeProblem, Subject } from '../data/types';
 import { playTone } from '../platform/sound';
@@ -109,6 +110,10 @@ export function PracticePage({
   const [activeProblemId, setActiveProblemId] = useState<string>(
     initialProblemId ?? PRACTICE_PROBLEMS[0]?.id ?? ''
   );
+  // In the data the correct answer always goes first, so shuffle once per visit
+  const [problems] = useState<PracticeProblem[]>(() =>
+    PRACTICE_PROBLEMS.map((p) => ({ ...p, options: shuffle(p.options) }))
+  );
   const [problemStateMap, setProblemStateMap] = useState<
     Record<string, ProblemInteractionState>
   >({});
@@ -165,9 +170,9 @@ export function PracticePage({
   const filteredProblems = useMemo(
     () =>
       subjectFilter === 'all'
-        ? PRACTICE_PROBLEMS
-        : PRACTICE_PROBLEMS.filter((p) => p.subject === subjectFilter),
-    [subjectFilter]
+        ? problems
+        : problems.filter((p) => p.subject === subjectFilter),
+    [problems, subjectFilter]
   );
 
   // Keep active problem valid when filter changes
@@ -298,7 +303,7 @@ export function PracticePage({
         : blitzProgressPct;
   const progressLabel =
     activeTab === 'debugger'
-      ? 'Отлажено разломов'
+      ? 'Разобрано ошибок'
       : activeTab === 'problems'
         ? 'Решено задач'
         : 'Режим блиц · 60 сек';
@@ -428,7 +433,7 @@ export function PracticePage({
               color: activeTab === 'debugger' ? 'var(--ink)' : 'var(--text-light)',
             }}
           >
-            {ALL_CASES.length} разломов
+            {ALL_CASES.length} ошибок
           </span>
         </button>
 
@@ -588,7 +593,7 @@ export function PracticePage({
                           }}
                         >
                           <CheckCircle2 size={12} aria-hidden="true" />
-                          ПОЧИНЕНО
+                          РАЗОБРАНО
                         </span>
                       )}
                     </div>
@@ -648,7 +653,7 @@ export function PracticePage({
                 >
                   <span>{item.shortTag}</span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    Дебажить
+                    Разобрать
                     <ArrowRight size={15} aria-hidden="true" />
                   </span>
                 </div>

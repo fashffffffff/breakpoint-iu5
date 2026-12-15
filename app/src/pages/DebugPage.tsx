@@ -5,8 +5,22 @@ import { SimViewport } from '../components/SimViewport';
 import { StepList } from '../components/StepList';
 import { ALL_CASES, getCaseById } from '../data';
 import type { ProofStep, SimMode } from '../data/types';
+import { shuffle } from '../data/shuffle';
 import { playTone } from '../platform/sound';
 import { hapticFeedback, shareToTelegram } from '../platform/telegram';
+
+/** Keeps the probe point inside the visible range when the zoom / horizon shrinks. */
+function clampProbe(params: Record<string, number>): Record<string, number> {
+  const { probeX, zoom, horizon } = params;
+  if (probeX === undefined) return params;
+  if (zoom !== undefined) {
+    return { ...params, probeX: Math.min(zoom, Math.max(-zoom, probeX)) };
+  }
+  if (horizon !== undefined) {
+    return { ...params, probeX: Math.min(horizon, probeX) };
+  }
+  return params;
+}
 
 interface DebugPageProps {
   caseId: string;
@@ -21,7 +35,11 @@ export function DebugPage({
   onMarkSolved,
   onNavigate,
 }: DebugPageProps) {
-  const debugCase = useMemo(() => getCaseById(caseId), [caseId]);
+  // Shuffle patches: in the data the correct one always goes first
+  const debugCase = useMemo(() => {
+    const found = getCaseById(caseId);
+    return found ? { ...found, patches: shuffle(found.patches) } : undefined;
+  }, [caseId]);
 
   const [mode, setMode] = useState<SimMode>('bug');
   const [params, setParams] = useState<Record<string, number>>(
@@ -62,7 +80,7 @@ export function DebugPage({
       <div className="paper-sheet" style={{ padding: '24px', maxWidth: '560px', margin: '24px auto' }}>
         <h1 style={{ margin: '0 0 8px', fontSize: '1.3rem' }}>Кейс не найден</h1>
         <p style={{ margin: '0 0 16px', color: 'var(--ink-muted)' }}>
-          Задача с идентификатором «{caseId}» не найдена в базе разломов.
+          Задача с идентификатором «{caseId}» не найдена в списке.
         </p>
         <button
           type="button"
@@ -82,8 +100,12 @@ export function DebugPage({
       ? ALL_CASES[(currentIndex + 1) % ALL_CASES.length]
       : undefined;
 
+  const handleParamChange = (key: string, value: number) => {
+    setParams((prev) => clampProbe({ ...prev, [key]: value }));
+  };
+
   const handleSelectStep = (step: ProofStep) => {
-    if (isPatched) return;
+    if (isPatched || (bugFound && step.isBug)) return;
 
     if (step.isBug) {
       playTone('bug');
@@ -131,7 +153,7 @@ export function DebugPage({
     playTone('click');
     hapticFeedback('light');
     const shareUrl = `${window.location.origin}${window.location.pathname}#/debug/${debugCase.id}`;
-    const text = `Попробуй поймать баг в кейсе «${debugCase.title}» (${debugCase.trapLabel}) в БРЕЙКПОИНТ!`;
+    const text = `Попробуй найти ошибку в кейсе «${debugCase.title}» (${debugCase.trapLabel}) в БРЕЙКПОИНТ!`;
     const result = await shareToTelegram(text, shareUrl);
     if (result === 'clipboard') {
       setShareStatus('Ссылка скопирована в буфер обмена');
@@ -270,9 +292,7 @@ export function DebugPage({
           mode={mode}
           onModeChange={setMode}
           params={params}
-          onParamChange={(key, value) =>
-            setParams((prev) => ({ ...prev, [key]: value }))
-          }
+          onParamChange={handleParamChange}
           onResetParams={() => setParams({ ...debugCase.defaultParams })}
           scanSweepKey={scanSweepKey}
           bugShakeKey={bugShakeKey}
@@ -299,6 +319,7 @@ export function DebugPage({
               onSelectPatch={(patchId) => {
                 playTone('click');
                 setSelectedPatchId(patchId);
+                setLastWrongFeedback(null);
               }}
               onApplyPatch={handleApplyPatch}
               onNextCase={

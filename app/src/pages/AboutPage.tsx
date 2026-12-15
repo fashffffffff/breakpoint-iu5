@@ -43,8 +43,11 @@ export function AboutPage({
   const [copied, setCopied] = useState(false);
   const [installNote, setInstallNote] = useState<string | null>(null);
 
+  // Never expose window.location.href here: inside Telegram its hash carries signed tgWebAppData
   const currentUrl =
-    typeof window !== 'undefined' ? window.location.href : 'https://breakpoint.local';
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://breakpoint.local';
 
   const handleCopyUrl = async () => {
     playTone('click');
@@ -132,7 +135,7 @@ export function AboutPage({
             <strong>подготовки к РК и разбора типовых ошибок по матану и физике</strong>{' '}
             мы предлагаем{' '}
             <strong>
-              интерактивный дебаггер решений «БРЕЙКПОИНТ» с визуализацией разломов на
+              интерактивный дебаггер решений «БРЕЙКПОИНТ» с показом ошибок на
               осциллографе
             </strong>
             , чтобы{' '}
@@ -173,7 +176,7 @@ export function AboutPage({
               }}
             >
               <li>
-                В прототипе собраны 8 конспектов теории, 8 разломов в дебаггере, 10 задач
+                В прототипе собраны 8 конспектов теории, 8 разборов ошибок, 10 задач
                 с пошаговым разбором и 4 пробных билета РК — он закрывает ключевые
                 ловушки 1-го семестра, но не заменяет полный задачник и лекции.
               </li>
@@ -183,7 +186,7 @@ export function AboutPage({
                 задачи).
               </li>
               <li>
-                Прогресс и рекорд спидрана сохраняются локально в браузере без
+                Прогресс и лучшие баллы за билеты сохраняются локально в браузере без
                 серверной базы данных.
               </li>
             </ul>
@@ -222,10 +225,6 @@ export function AboutPage({
                 Для предварительного стресс-теста интерфейса и крайних значений слайдеров
                 использовались 4 ИИ-персоны разного уровня подготовки; перед отправкой
                 жюри прототип проходит живую проверку на 3–5 одногруппниках.
-              </li>
-              <li>
-                Команда полностью понимает математику и физику каждого из 8 кейсов и
-                готова объяснить их у доски без подсказок.
               </li>
             </ul>
           </div>
@@ -416,7 +415,7 @@ export function AboutPage({
             QR-код для открытия с телефона
           </h2>
           <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-muted)' }}>
-            Наведите камеру на экран, чтобы открыть текущую страницу и потрогать кейсы
+            Наведите камеру на экран, чтобы открыть тренажёр и потрогать кейсы
             на своём смартфоне.
           </p>
 

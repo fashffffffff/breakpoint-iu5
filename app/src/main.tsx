@@ -4,12 +4,15 @@ import './styles/tokens.css';
 import './styles/blueprint.css';
 import './styles/debugger.css';
 import { App } from './App';
+import { loadTelegramSdk } from './platform/telegram';
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
-  createRoot(rootEl).render(
-    <StrictMode>
-      <App />
-    </StrictMode>
-  );
+  void loadTelegramSdk().then(() => {
+    createRoot(rootEl).render(
+      <StrictMode>
+        <App />
+      </StrictMode>
+    );
+  });
 }

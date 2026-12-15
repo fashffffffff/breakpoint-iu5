@@ -17,12 +17,15 @@ const COLORS = {
   mint: '#18e09b',
   mintSoft: 'rgba(24, 224, 155, 0.18)',
   red: '#f04438',
+  redText: '#ff8a80',
   redSoft: 'rgba(240, 68, 56, 0.18)',
   yellow: '#ffd447',
   amber: '#ff9f43',
   cyan: '#7dd3fc',
   borderDark: '#050e1f',
 };
+
+const FONT = '"Wix Madefor Display", system-ui, sans-serif';
 
 interface CanvasViewport {
   width: number;
@@ -32,7 +35,7 @@ interface CanvasViewport {
 function setupCanvasDpr(canvas: HTMLCanvasElement): CanvasViewport {
   const width = Math.max(240, canvas.clientWidth || canvas.width || 640);
   const height = Math.max(180, canvas.clientHeight || canvas.height || 360);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   const targetW = Math.round(width * dpr);
   const targetH = Math.round(height * dpr);
@@ -81,40 +84,108 @@ function drawBlueprintGrid(ctx: CanvasRenderingContext2D, w: number, h: number):
   ctx.stroke();
 }
 
-function drawBadge(
+type BadgeTone = 'mint' | 'red' | 'amber';
+
+const BADGE_TONES: Record<BadgeTone, { bg: string; border: string }> = {
+  mint: { bg: COLORS.mintSoft, border: COLORS.mint },
+  red: { bg: COLORS.redSoft, border: COLORS.red },
+  amber: { bg: 'rgba(255, 159, 67, 0.16)', border: COLORS.amber },
+};
+
+const HUD_X = 14;
+const HUD_Y = 12;
+
+/**
+ * Status badge in the top-left corner. Long text wraps instead of running off
+ * the canvas. Returns the bottom edge so that the scene can start below it.
+ */
+function drawStatus(
   ctx: CanvasRenderingContext2D,
   text: string,
-  x: number,
-  y: number,
-  bgColor: string,
-  borderColor: string,
-  textColor: string,
-  align: 'left' | 'right' | 'center' = 'left'
-): void {
-  ctx.save();
-  ctx.font = '700 11px "Wix Madefor Display", system-ui, sans-serif';
-  const metrics = ctx.measureText(text);
+  tone: BadgeTone,
+  maxWidth: number
+): number {
   const padX = 9;
-  const boxW = metrics.width + padX * 2;
-  const boxH = 22;
+  const lineH = 15;
+  const { bg, border } = BADGE_TONES[tone];
 
-  let bx = x;
-  if (align === 'right') bx = x - boxW;
-  if (align === 'center') bx = x - boxW / 2;
+  ctx.save();
+  ctx.font = `700 11px ${FONT}`;
+  const lines: string[] = [];
+  for (const word of text.split(' ')) {
+    const last = lines[lines.length - 1];
+    const joined = last === undefined ? word : `${last} ${word}`;
+    if (last !== undefined && ctx.measureText(joined).width <= maxWidth - padX * 2) {
+      lines[lines.length - 1] = joined;
+    } else {
+      lines.push(word);
+    }
+  }
+  const boxW = Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2;
+  const boxH = lines.length * lineH + 8;
 
-  ctx.fillStyle = bgColor;
-  ctx.strokeStyle = borderColor;
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = border;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(bx, y, boxW, boxH, 4);
+  ctx.roundRect(HUD_X, HUD_Y, boxW, boxH, 4);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = textColor;
+  ctx.fillStyle = COLORS.paper;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(text, bx + padX, y + boxH / 2 + 0.5);
+  lines.forEach((line, i) => {
+    ctx.fillText(line, HUD_X + padX, HUD_Y + 4 + lineH * (i + 0.5) + 0.5);
+  });
   ctx.restore();
+  return HUD_Y + boxH;
+}
+
+interface LegendItem {
+  text: string;
+  color: string;
+  dashed?: boolean;
+}
+
+/**
+ * Colour key under the status badge. Moving objects carry no captions of their
+ * own, so nothing can slide over a label. Returns the bottom edge.
+ */
+function drawLegendRow(
+  ctx: CanvasRenderingContext2D,
+  items: LegendItem[],
+  y: number,
+  maxWidth: number
+): number {
+  const rowH = 17;
+  const swatch = 18;
+  let x = HUD_X;
+  let rowY = y + 8;
+
+  ctx.save();
+  ctx.font = `700 11px ${FONT}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  for (const item of items) {
+    const itemW = swatch + 6 + ctx.measureText(item.text).width;
+    if (x > HUD_X && x + itemW > HUD_X + maxWidth) {
+      x = HUD_X;
+      rowY += rowH;
+    }
+    ctx.strokeStyle = item.color;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash(item.dashed ? [5, 3] : []);
+    ctx.beginPath();
+    ctx.moveTo(x, rowY + rowH / 2);
+    ctx.lineTo(x + swatch, rowY + rowH / 2);
+    ctx.stroke();
+    ctx.fillStyle = item.color === COLORS.red ? COLORS.redText : item.color;
+    ctx.fillText(item.text, x + swatch + 6, rowY + rowH / 2 + 0.5);
+    x += itemW + 14;
+  }
+  ctx.restore();
+  return rowY + rowH;
 }
 
 function drawArrow(
@@ -124,9 +195,7 @@ function drawArrow(
   x2: number,
   y2: number,
   color: string,
-  lineWidth: number,
-  label?: string,
-  labelOffset: { dx: number; dy: number } = { dx: 6, dy: -6 }
+  lineWidth: number
 ): void {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -159,19 +228,6 @@ function drawArrow(
   );
   ctx.closePath();
   ctx.fill();
-
-  if (label) {
-    ctx.font = '700 11px "Wix Madefor Display", system-ui, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    const lx = x2 + labelOffset.dx;
-    const ly = y2 + labelOffset.dy;
-    ctx.fillStyle = 'rgba(7, 18, 36, 0.85)';
-    const tw = ctx.measureText(label).width;
-    ctx.fillRect(lx - 3, ly - 8, tw + 6, 16);
-    ctx.fillStyle = color;
-    ctx.fillText(label, lx, ly);
-  }
 
   ctx.restore();
 }
@@ -232,13 +288,62 @@ function createStaticFrictionSim(
       const fMax = mu * fNormal;
       const fReal = isSliding ? fMax : fGravX;
 
-      // Geometry sizing
-      const usableW = Math.max(180, w - 110);
-      const usableH = Math.max(110, h - 105);
-      const rampPx = Math.min(usableW / Math.max(cosA, 0.35), usableH / Math.max(sinA, 0.22));
+      const isCompare = mode === 'compare';
+
+      // HUD goes first: the scene is fitted into the space left below it
+      const hudW = w - HUD_X * 2;
+      let status: string;
+      let tone: BadgeTone;
+      if (mode === 'reality') {
+        status = isSliding
+          ? `Скользит вниз: tan α = ${tanA.toFixed(2)} > μ = ${mu.toFixed(2)}, a = ${aReal.toFixed(2)} м/с²`
+          : `Покой: Fтр = mg·sin α = ${fReal.toFixed(1)} Н ≤ μN = ${fMax.toFixed(1)} Н`;
+        tone = isSliding ? 'amber' : 'mint';
+      } else if (aBug < -0.005) {
+        status = `Ошибка: a = ${aBug.toFixed(2).replace('-', '−')} м/с² < 0, брусок поехал вверх?!`;
+        tone = 'red';
+      } else {
+        status = `tan α ≥ μ: формула совпала с реальным скольжением, a = ${aBug.toFixed(2)} м/с²`;
+        tone = 'amber';
+      }
+      let hudBottom = drawStatus(ctx, status, tone, hudW);
+      const forces: LegendItem[] = [
+        { text: `mg = ${(m * G).toFixed(1)} Н`, color: COLORS.yellow },
+        { text: `N = ${fNormal.toFixed(1)} Н`, color: COLORS.cyan },
+      ];
+      if (mode !== 'bug') {
+        forces.push({ text: `верно: Fтр = ${fReal.toFixed(1)} Н`, color: COLORS.mint });
+      }
+      if (mode !== 'reality') {
+        forces.push({
+          text: `ошибка: Fтр = μN = ${fMax.toFixed(1)} Н`,
+          color: COLORS.red,
+          dashed: isCompare,
+        });
+      }
+      hudBottom = drawLegendRow(ctx, forces, hudBottom, hudW);
+
+      // Geometry: ramp + force arrows always fit between the HUD and the bottom edge
+      const blockW = Math.min(46, Math.max(32, w * 0.07));
+      const blockH = Math.round(blockW * 0.62);
+      const forceScale = Math.min(3.4, Math.max(1.7, (h - hudBottom) / 95));
+      const travel = 0.28; // share of the ramp the block may cover either way
+      const boxTop = hudBottom + 16;
+      const above = (fNormal * forceScale + blockH) * cosA; // N arrow above the slope
+      const usableW = w - 60;
+      const below = Math.max(
+        28,
+        m * G * forceScale - usableW * tanA * (0.5 - travel) - blockH / 2 + 12
+      );
+      const boxH = Math.max(60, h - below - boxTop);
+      const rampPx = Math.min(
+        usableW / cosA,
+        boxH / sinA,
+        Math.max(40, boxH - above) / ((0.5 + travel) * sinA)
+      );
       const rampMeters = 2.6;
       const pxPerM = rampPx / rampMeters;
-      const halfMeters = rampMeters * 0.42;
+      const halfMeters = rampMeters * travel;
 
       const needMotion = (mode !== 'bug' && aReal !== 0) || (mode !== 'reality' && Math.abs(aBug) > 0.02);
       if (needMotion) {
@@ -266,7 +371,10 @@ function createStaticFrictionSim(
 
       // Ramp coordinates: center of slope at (cx, cy)
       const cx = w * 0.5;
-      const cy = h * 0.56;
+      const rampH = rampPx * sinA;
+      const sceneTop = Math.max(rampH, rampH * (0.5 + travel) + above); // height over the base
+      const baseY = h - below - Math.max(0, (boxH - sceneTop) / 2);
+      const cy = baseY - rampH / 2;
       const tx = cosA;
       const ty = sinA; // downhill in screen coords
       const nx = sinA;
@@ -298,25 +406,21 @@ function createStaticFrictionSim(
       ctx.arc(botX, botY, arcR, Math.PI, Math.PI + rad, false);
       ctx.stroke();
       ctx.fillStyle = COLORS.yellow;
-      ctx.font = '700 11px "Wix Madefor Display", system-ui, sans-serif';
-      ctx.fillText(`α=${alpha.toFixed(0)}°`, botX - arcR - 36, botY - 8);
+      ctx.font = `700 11px ${FONT}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(`α = ${alpha.toFixed(0)}°`, botX, botY + 17);
       ctx.restore();
-
-      const blockW = Math.min(46, Math.max(32, w * 0.07));
-      const blockH = Math.round(blockW * 0.62);
-      const forceScale = Math.min(4.2, Math.max(2.3, h / 95));
 
       const drawBlockAndVectors = (
         sPos: number,
         isBugBlock: boolean,
-        fFricMag: number,
-        showVectors: boolean
+        fFricMag: number
       ) => {
         const clampedS = Math.max(-halfMeters, Math.min(halfMeters, sPos));
-        const baseX = cx + tx * (clampedS * pxPerM);
-        const baseY = cy + ty * (clampedS * pxPerM);
-        const centerX = baseX + nx * (blockH * 0.5);
-        const centerY = baseY + ny * (blockH * 0.5);
+        const footX = cx + tx * (clampedS * pxPerM);
+        const footY = cy + ty * (clampedS * pxPerM);
+        const centerX = footX + nx * (blockH * 0.5);
+        const centerY = footY + ny * (blockH * 0.5);
 
         ctx.save();
         ctx.translate(centerX, centerY);
@@ -332,11 +436,6 @@ function createStaticFrictionSim(
           ctx.fill();
           ctx.stroke();
           ctx.setLineDash([]);
-          ctx.fillStyle = COLORS.red;
-          ctx.font = '700 10px "Wix Madefor Display", system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('БАГ', 0, 0);
         } else {
           ctx.fillStyle = 'rgba(24, 224, 155, 0.22)';
           ctx.strokeStyle = COLORS.mint;
@@ -345,109 +444,49 @@ function createStaticFrictionSim(
           ctx.roundRect(-blockW / 2, -blockH / 2, blockW, blockH, 3);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = COLORS.paper;
-          ctx.font = '700 11px "Wix Madefor Display", system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('2 кг', 0, 0);
         }
         ctx.restore();
 
-        if (!showVectors) return;
+        // In compare mode mg and N are the same for both blocks: draw them once
+        if (!isBugBlock || !isCompare) {
+          const mgLen = m * G * forceScale;
+          drawArrow(ctx, centerX, centerY, centerX, centerY + mgLen, COLORS.yellow, 2);
+          const nLen = fNormal * forceScale;
+          drawArrow(
+            ctx,
+            centerX,
+            centerY,
+            centerX + nx * nLen,
+            centerY + ny * nLen,
+            COLORS.cyan,
+            2
+          );
+        }
 
-        // mg downward
-        const mgLen = m * G * forceScale;
-        drawArrow(ctx, centerX, centerY, centerX, centerY + mgLen, COLORS.yellow, 2, 'mg', {
-          dx: 6,
-          dy: 0,
-        });
-
-        // Normal force N
-        const nLen = fNormal * forceScale;
-        drawArrow(
-          ctx,
-          centerX,
-          centerY,
-          centerX + nx * nLen,
-          centerY + ny * nLen,
-          COLORS.cyan,
-          2,
-          'N',
-          { dx: 6, dy: -4 }
-        );
-
-        // Friction force uphill (-t)
+        // Friction acts uphill (-t). The two models use separate lanes: above and
+        // below the slope line, so the arrows never cover each other
         const fLen = fFricMag * forceScale;
-        const fColor = isBugBlock ? COLORS.red : COLORS.mint;
-        const fLabel = isBugBlock
-          ? `μN=${fFricMag.toFixed(1)}Н`
-          : `Fтр=${fFricMag.toFixed(1)}Н`;
+        const lane = isBugBlock && isCompare ? 7 : -7;
         drawArrow(
           ctx,
-          baseX + nx * 5,
-          baseY + ny * 5,
-          baseX + nx * 5 - tx * fLen,
-          baseY + ny * 5 - ty * fLen,
-          fColor,
-          2.4,
-          fLabel,
-          { dx: -48, dy: -14 }
+          footX + nx * lane,
+          footY + ny * lane,
+          footX + nx * lane - tx * fLen,
+          footY + ny * lane - ty * fLen,
+          isBugBlock ? COLORS.red : COLORS.mint,
+          2.6
         );
       };
 
       if (mode === 'compare') {
-        drawBlockAndVectors(sBug, true, fMax, true);
-        drawBlockAndVectors(sReal, false, fReal, true);
+        drawBlockAndVectors(sBug, true, fMax);
+        drawBlockAndVectors(sReal, false, fReal);
       } else if (mode === 'bug') {
-        drawBlockAndVectors(sBug, true, fMax, true);
+        drawBlockAndVectors(sBug, true, fMax);
       } else {
-        drawBlockAndVectors(sReal, false, fReal, true);
+        drawBlockAndVectors(sReal, false, fReal);
       }
 
-      // HUD badges
-      if (mode === 'reality') {
-        if (isSliding) {
-          drawBadge(
-            ctx,
-            `СКОЛЬЖЕНИЕ ВНИЗ: tan α (${tanA.toFixed(2)}) > μ (${mu.toFixed(2)}) · a = +${aReal.toFixed(2)} м/с²`,
-            14,
-            12,
-            'rgba(255, 159, 67, 0.16)',
-            COLORS.amber,
-            COLORS.amber
-          );
-        } else {
-          drawBadge(
-            ctx,
-            `ПОКОЙ: F_тр = mg sin α = ${fReal.toFixed(2)} Н ≤ μN (${fMax.toFixed(2)} Н)`,
-            14,
-            12,
-            COLORS.mintSoft,
-            COLORS.mint,
-            COLORS.mint
-          );
-        }
-      } else if (aBug < -0.005) {
-        drawBadge(
-          ctx,
-          `a = ${aBug.toFixed(2)} м/с² < 0: ПОЕХАЛ ВВЕРХ?!`,
-          14,
-          12,
-          COLORS.redSoft,
-          COLORS.red,
-          COLORS.red
-        );
-      } else {
-        drawBadge(
-          ctx,
-          `tan α > μ: здесь модель совпала со скольжением (a = +${aBug.toFixed(2)} м/с²)`,
-          14,
-          12,
-          'rgba(255, 159, 67, 0.16)',
-          COLORS.amber,
-          COLORS.amber
-        );
-      }
     },
   };
 }
@@ -537,16 +576,61 @@ function createInelasticCollisionSim(
       const ekReal = 0.5 * totalM * uReal * uReal;
       const qHeat = ek0 - ekReal;
 
-      // Track & carts layout
-      const trackY = Math.round(h * 0.42);
-      const padL = 36;
-      const padR = 36;
-      const w1 = Math.min(60, 32 + m1 * 4.5);
-      const w2 = Math.min(60, 32 + m2 * 4.5);
-      const cartH = 30;
+      const isCompare = mode === 'compare';
 
-      const maxTravelMeters = v1 * tImpact + uBug * (tFreeze - tImpact);
-      const usableSpan = Math.max(140, w - padL - padR - w1 - w2);
+      // HUD
+      const hudW = w - HUD_X * 2;
+      let hudBottom =
+        mode === 'reality'
+          ? drawStatus(
+              ctx,
+              `Импульс сохранился, в тепло ушло ${qHeat.toFixed(1)} Дж`,
+              'mint',
+              hudW
+            )
+          : drawStatus(
+              ctx,
+              `Ошибка: появился лишний импульс +${pOverflowPct.toFixed(0)}%`,
+              'red',
+              hudW
+            );
+      const speeds: LegendItem[] = [
+        { text: `v₁ = ${v1.toFixed(1)} м/с`, color: COLORS.yellow },
+      ];
+      if (mode !== 'bug') {
+        speeds.push({ text: `верно u = ${uReal.toFixed(2)} м/с`, color: COLORS.mint });
+      }
+      if (mode !== 'reality') {
+        speeds.push({
+          text: `ошибка u = ${uBug.toFixed(2)} м/с`,
+          color: COLORS.red,
+          dashed: true,
+        });
+      }
+      hudBottom = drawLegendRow(ctx, speeds, hudBottom, hudW);
+
+      // Meters are anchored to the bottom, carts get everything in between
+      const barH = 16;
+      const meter2Y = h - 16 - barH;
+      const meter1Y = meter2Y - 30 - barH;
+
+      // Two lanes of carts in compare mode shrink to fit low canvases
+      const sceneBottom = meter1Y - 26;
+      const room = sceneBottom - hudBottom - 10;
+      const cartH = Math.max(18, Math.min(30, isCompare ? (room - 24) / 2 : room - 24));
+      const laneGap = cartH + 14;
+      const sceneH = cartH + 6 + (isCompare ? laneGap : 18);
+      const trackY = Math.round(
+        Math.min(sceneBottom, (hudBottom + sceneBottom + sceneH) / 2)
+      );
+      const padL = 24;
+      const padR = 20 + 48; // room for the speed arrow in front of the carts
+      const w1 = Math.min(58, 38 + m1 * 4);
+      const w2 = Math.min(58, 38 + m2 * 4);
+
+      const uFastest = mode === 'reality' ? uReal : uBug;
+      const maxTravelMeters = v1 * tImpact + uFastest * (tFreeze - tImpact);
+      const usableSpan = Math.max(40, w - padL - padR - w1 - w2);
       const pxPerM = Math.min(34, usableSpan / Math.max(1, maxTravelMeters));
 
       const xImpactLeft2 = padL + w1 + v1 * tImpact * pxPerM;
@@ -564,7 +648,7 @@ function createInelasticCollisionSim(
       ctx.strokeStyle = 'rgba(158, 180, 214, 0.25)';
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(xImpactLeft2, trackY - 56);
+      ctx.moveTo(xImpactLeft2, trackY - cartH - 14);
       ctx.lineTo(xImpactLeft2, trackY + 10);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -613,7 +697,7 @@ function createInelasticCollisionSim(
         ctx.fill();
 
         ctx.fillStyle = COLORS.paper;
-        ctx.font = '700 11px "Wix Madefor Display", system-ui, sans-serif';
+        ctx.font = `700 11px ${FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, xLeft + width / 2, yTop + cartH / 2);
@@ -624,8 +708,8 @@ function createInelasticCollisionSim(
 
       if (activeT < tImpact) {
         const x1Left = xImpactLeft2 - w1 - v1 * (tImpact - activeT) * pxPerM;
-        drawCart(x1Left, 0, w1, `${m1.toFixed(1)}кг`, COLORS.mintSoft, COLORS.mint, false);
-        drawCart(xImpactLeft2, 0, w2, `${m2.toFixed(1)}кг`, 'rgba(158, 180, 214, 0.14)', COLORS.muted, false);
+        drawCart(x1Left, 0, w1, `${m1.toFixed(1)} кг`, COLORS.mintSoft, COLORS.mint, false);
+        drawCart(xImpactLeft2, 0, w2, `${m2.toFixed(1)} кг`, 'rgba(158, 180, 214, 0.14)', COLORS.muted, false);
         drawArrow(
           ctx,
           x1Left + w1 * 0.5,
@@ -633,9 +717,7 @@ function createInelasticCollisionSim(
           x1Left + w1 * 0.5 + 42,
           trackY - cartH - 16,
           COLORS.yellow,
-          2,
-          `v₁=${v1.toFixed(1)}`,
-          { dx: 6, dy: 0 }
+          2
         );
       } else {
         const postT = activeT - tImpact;
@@ -643,9 +725,9 @@ function createInelasticCollisionSim(
         const xBug1 = xImpactLeft2 - w1 + uBug * postT * pxPerM;
 
         if (mode === 'bug' || mode === 'compare') {
-          const yOff = mode === 'compare' ? -40 : 0;
-          drawCart(xBug1, yOff, w1, `${m1.toFixed(1)}`, COLORS.redSoft, COLORS.red, true);
-          drawCart(xBug1 + w1, yOff, w2, `${m2.toFixed(1)}`, COLORS.redSoft, COLORS.red, true);
+          const yOff = isCompare ? -laneGap : 0;
+          drawCart(xBug1, yOff, w1, `${m1.toFixed(1)} кг`, COLORS.redSoft, COLORS.red, true);
+          drawCart(xBug1 + w1, yOff, w2, `${m2.toFixed(1)} кг`, COLORS.redSoft, COLORS.red, true);
           drawArrow(
             ctx,
             xBug1 + w1 + w2 + 4,
@@ -653,15 +735,13 @@ function createInelasticCollisionSim(
             xBug1 + w1 + w2 + 48,
             trackY - cartH * 0.5 - 6 + yOff,
             COLORS.red,
-            2,
-            `u_баг=${uBug.toFixed(2)}`,
-            { dx: 5, dy: 0 }
+            2
           );
         }
 
         if (mode === 'reality' || mode === 'compare') {
-          drawCart(xReal1, 0, w1, `${m1.toFixed(1)}`, COLORS.mintSoft, COLORS.mint, false);
-          drawCart(xReal1 + w1, 0, w2, `${m2.toFixed(1)}`, COLORS.mintSoft, COLORS.mint, false);
+          drawCart(xReal1, 0, w1, `${m1.toFixed(1)} кг`, COLORS.mintSoft, COLORS.mint, false);
+          drawCart(xReal1 + w1, 0, w2, `${m2.toFixed(1)} кг`, COLORS.mintSoft, COLORS.mint, false);
           drawArrow(
             ctx,
             xReal1 + w1 + w2 + 4,
@@ -669,9 +749,7 @@ function createInelasticCollisionSim(
             xReal1 + w1 + w2 + 34,
             trackY - cartH * 0.5 - 6,
             COLORS.mint,
-            2,
-            `u=${uReal.toFixed(2)}`,
-            { dx: 5, dy: 0 }
+            2
           );
         }
       }
@@ -687,35 +765,9 @@ function createInelasticCollisionSim(
         ctx.restore();
       }
 
-      // Top HUD badge
-      if (mode === 'reality') {
-        drawBadge(
-          ctx,
-          `ЗСИ: u = ${uReal.toFixed(2)} м/с · в тепло ушло Q = ${qHeat.toFixed(1)} Дж`,
-          14,
-          12,
-          COLORS.mintSoft,
-          COLORS.mint,
-          COLORS.mint
-        );
-      } else {
-        drawBadge(
-          ctx,
-          `ОШИБКА ЗСЭ: u_баг = ${uBug.toFixed(2)} м/с · лишний импульс +${pOverflowPct.toFixed(0)}%`,
-          14,
-          12,
-          COLORS.redSoft,
-          COLORS.red,
-          COLORS.red
-        );
-      }
-
       // Two live bar meters below the track
       const meterLeft = 24;
-      const meterW = Math.max(150, w - 48);
-      const barH = 16;
-      const meter1Y = Math.round(h * 0.60);
-      const meter2Y = Math.round(h * 0.80);
+      const meterW = w - 48;
 
       // 1. Momentum meter
       const pRefScale = Math.max(pBug, p0) * 1.08;
@@ -723,10 +775,10 @@ function createInelasticCollisionSim(
       const pBugFrac = pBug / pRefScale;
 
       ctx.save();
-      ctx.font = '700 11px "Wix Madefor Display", system-ui, sans-serif';
+      ctx.font = `700 11px ${FONT}`;
       ctx.fillStyle = COLORS.paper;
       ctx.fillText(
-        `ИМПУЛЬС p (было p₀ = ${p0.toFixed(1)} кг·м/с)`,
+        `Импульс: было p₀ = ${p0.toFixed(1)} кг·м/с`,
         meterLeft,
         meter1Y - 6
       );
@@ -756,14 +808,16 @@ function createInelasticCollisionSim(
       ctx.stroke();
 
       if (mode !== 'reality' && simTime >= tImpact) {
-        ctx.fillStyle = COLORS.red;
-        ctx.fillText(`БАГ +${pOverflowPct.toFixed(0)}%`, Math.min(w - 86, p0X + 6), meter1Y + 12);
+        ctx.fillStyle = COLORS.redText;
+        ctx.textAlign = 'right';
+        ctx.fillText(`+${pOverflowPct.toFixed(0)}%`, meterLeft + meterW, meter1Y - 6);
+        ctx.textAlign = 'left';
       }
 
       // 2. Energy meter (Ek + Q)
       ctx.fillStyle = COLORS.paper;
       ctx.fillText(
-        `ЭНЕРГИЯ E (начало E₀ = ${ek0.toFixed(1)} Дж)`,
+        `Энергия: было E₀ = ${ek0.toFixed(1)} Дж`,
         meterLeft,
         meter2Y - 6
       );
@@ -785,9 +839,10 @@ function createInelasticCollisionSim(
         ctx.fillStyle = COLORS.amber;
         ctx.fillRect(meterLeft + meterW * ekFrac, meter2Y, meterW * qFrac, barH);
         ctx.fillStyle = COLORS.borderDark;
-        if (meterW * qFrac > 58) {
+        const qText = `тепло Q = ${qHeat.toFixed(1)} Дж`;
+        if (meterW * qFrac > ctx.measureText(qText).width + 12) {
           ctx.fillText(
-            `Q=${qHeat.toFixed(0)}Дж`,
+            qText,
             meterLeft + meterW * ekFrac + 6,
             meter2Y + 12
           );
@@ -879,19 +934,60 @@ function createPendulumSim(
       const realDeg = (thetaReal * 180) / Math.PI;
       const bugDeg = (thetaBug * 180) / Math.PI;
 
-      history.push({ t: simTime, realDeg, bugDeg });
+      // While paused (dt = 0) the trace must not grow
+      if (dt > 0 || history.length === 0) {
+        history.push({ t: simTime, realDeg, bugDeg });
+      }
       const windowSec = 6.5;
       while (history.length > 2 && history[0].t < simTime - windowSec) {
         history.shift();
       }
 
+      // HUD
+      const isCompare = mode === 'compare';
+      const hudW = w - HUD_X * 2;
+      let hudBottom: number;
+      if (isCompare) {
+        const phaseDiffDeg = Math.abs(realDeg - bugDeg);
+        hudBottom = drawStatus(
+          ctx,
+          `Расхождение углов Δθ = ${phaseDiffDeg.toFixed(1)}°`,
+          phaseDiffDeg > 8 ? 'red' : 'mint',
+          hudW
+        );
+      } else if (mode === 'bug') {
+        const t0 = (2 * Math.PI) / omega0;
+        hudBottom = drawStatus(
+          ctx,
+          `Ошибка: T₀ = ${t0.toFixed(2)} с при любом θ₀`,
+          'red',
+          hudW
+        );
+      } else {
+        hudBottom = drawStatus(
+          ctx,
+          `Точный расчёт с sin θ, θ₀ = ${theta0Deg.toFixed(0)}°`,
+          'mint',
+          hudW
+        );
+      }
+      const models: LegendItem[] = [];
+      if (mode !== 'bug') models.push({ text: 'верно: sin θ', color: COLORS.mint });
+      if (mode !== 'reality') {
+        models.push({ text: 'ошибка: sin θ ≈ θ', color: COLORS.red, dashed: isCompare });
+      }
+      hudBottom = drawLegendRow(ctx, models, hudBottom, hudW);
+
       // Upper pendulum stage + lower oscilloscope
-      const oscTop = Math.round(h * 0.64);
-      const aboveFactor = 1 + Math.max(0, -Math.cos(theta0Rad));
-      const maxRod = Math.max(44, (oscTop - 78) / aboveFactor);
+      const oscTop = Math.round(Math.max(h * 0.64, h - 190));
+      const bobR = 12;
+      const stageTop = hudBottom + bobR + 4;
+      const stageH = Math.max(50, oscTop - stageTop - bobR - 8);
+      const rise = Math.max(0, -Math.cos(theta0Rad)); // the bob starts above the pivot
+      const maxRod = Math.min(stageH / (1 + rise), w / 2 - bobR - 14);
       const rodPx = maxRod * (0.55 + 0.45 * ((length - 0.5) / 1.5));
       const pivotX = w * 0.5;
-      const pivotY = 56 + rodPx * Math.max(0, -Math.cos(theta0Rad));
+      const pivotY = stageTop + rodPx * rise + (stageH - rodPx * (1 + rise)) / 2;
 
       // Pivot & reference guidelines
       ctx.save();
@@ -919,9 +1015,7 @@ function createPendulumSim(
         theta: number,
         color: string,
         fill: string,
-        dashed: boolean,
-        tag: string,
-        labelBelow = false
+        dashed: boolean
       ) => {
         const bx = pivotX + rodPx * Math.sin(theta);
         const by = pivotY + rodPx * Math.cos(theta);
@@ -939,65 +1033,28 @@ function createPendulumSim(
         ctx.strokeStyle = color;
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(bx, by, 12, 0, Math.PI * 2);
+        ctx.arc(bx, by, bobR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = color;
-        ctx.font = '700 10px "Wix Madefor Display", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(tag, bx, labelBelow ? by + 24 : by - 16);
         ctx.restore();
       };
 
       if (mode === 'bug' || mode === 'compare') {
-        drawBob(thetaBug, COLORS.red, COLORS.redSoft, mode === 'compare', 'sin θ ≈ θ', false);
+        drawBob(thetaBug, COLORS.red, COLORS.redSoft, isCompare);
       }
       if (mode === 'reality' || mode === 'compare') {
-        drawBob(thetaReal, COLORS.mint, COLORS.mintSoft, false, 'RK4', mode === 'compare');
-      }
-
-      // Phase divergence badge
-      const phaseDiffDeg = Math.abs(realDeg - bugDeg);
-      if (mode === 'compare') {
-        drawBadge(
-          ctx,
-          `РАСХОЖДЕНИЕ ФАЗ Δθ = ${phaseDiffDeg.toFixed(1)}°`,
-          14,
-          12,
-          phaseDiffDeg > 8 ? COLORS.redSoft : COLORS.mintSoft,
-          phaseDiffDeg > 8 ? COLORS.red : COLORS.mint,
-          phaseDiffDeg > 8 ? COLORS.red : COLORS.mint
-        );
-      } else if (mode === 'bug') {
-        const t0 = (2 * Math.PI) / omega0;
-        drawBadge(
-          ctx,
-          `ЛИНЕЙНАЯ МОДЕЛЬ: T₀ = ${t0.toFixed(2)} с (не зависит от θ₀)`,
-          14,
-          12,
-          COLORS.redSoft,
-          COLORS.red,
-          COLORS.red
-        );
-      } else {
-        drawBadge(
-          ctx,
-          `ТОЧНЫЙ RK4: sin θ учитывается при θ₀ = ${theta0Deg.toFixed(0)}°`,
-          14,
-          12,
-          COLORS.mintSoft,
-          COLORS.mint,
-          COLORS.mint
-        );
+        drawBob(thetaReal, COLORS.mint, COLORS.mintSoft, false);
       }
 
       // Oscilloscope panel at bottom
       const oscX = 14;
       const oscW = w - 28;
       const oscH = Math.max(64, h - oscTop - 10);
-      const oscMidY = oscTop + oscH * 0.5;
-      const ampScale = (oscH * 0.38) / Math.max(10, theta0Deg);
+      const oscTitleH = 20; // the caption has its own strip above the trace
+      const traceH = oscH - oscTitleH - 6;
+      const oscMidY = oscTop + oscTitleH + traceH * 0.5;
+      const ampScale = (traceH * 0.46) / Math.max(10, theta0Deg);
 
       ctx.save();
       ctx.fillStyle = 'rgba(9, 23, 46, 0.9)';
@@ -1043,8 +1100,8 @@ function createPendulumSim(
       }
 
       ctx.fillStyle = COLORS.muted;
-      ctx.font = '700 10px "Wix Madefor Display", system-ui, sans-serif';
-      ctx.fillText('ОСЦИЛЛОГРАФ θ(t)', oscX + 8, oscTop + 14);
+      ctx.font = `700 10px ${FONT}`;
+      ctx.fillText('График угла θ(t)', oscX + 8, oscTop + 14);
       ctx.restore();
     },
   };
@@ -1183,7 +1240,14 @@ function createLoopTheLoopSim(
             fy += fvy * subDt;
             freeTrail.push({ xPhys: fx, yPhys: fy });
             if (freeTrail.length > 90) freeTrail.shift();
-            if (fy <= 0.04) {
+            // The parabola meets the circle again on the opposite side, at 3ψ from the top
+            const psi = Math.PI - phiDet;
+            const landX = -R * Math.sin(3 * psi);
+            if (fx <= landX && fvy < 0) {
+              fx = landX;
+              fy = R * (1 + Math.cos(3 * psi));
+              realPhase = 'done';
+            } else if (fy <= 0.04) {
               fy = 0.04;
               realPhase = 'done';
             }
@@ -1233,10 +1297,111 @@ function createLoopTheLoopSim(
         }
       }
 
-      // Screen projection (1 physical meter = Rpx pixels)
-      const Rpx = Math.min((h - 68) / 3.35, w * 0.17);
-      const cx = w * 0.62;
-      const bottomY = h - 30;
+      // Compute instantaneous N / (mg)
+      const calcNormalRatio = (phase: string, phi: number): number => {
+        if (phase === 'ramp') return 1;
+        if (phase === 'freefall') return 0;
+        if (phase === 'done') return passesLoop ? 1 : 0;
+        if (phase === 'exit') return 1;
+        return 3 * Math.cos(phi) + 2 * (hRatio - 1);
+      };
+
+      const nReal = calcNormalRatio(realPhase, phiReal);
+      const nBug = calcNormalRatio(bugPhase, phiBug);
+      const psiDeg = ((Math.PI - phiDet) * 180) / Math.PI;
+      const hText = `h = ${hRatio.toFixed(1)}R`;
+
+      let status: string;
+      let tone: BadgeTone;
+      if (passesLoop) {
+        status = `Петля пройдена: ${hText} ≥ 2.5R`;
+        tone = 'mint';
+      } else if (mode === 'reality') {
+        const detached = realPhase === 'freefall' || realPhase === 'done';
+        status = detached
+          ? `Отрыв при ψ = ${psiDeg.toFixed(1)}°: N = 0, дальше свободное падение`
+          : `${hText} < 2.5R: ждём точку N = 0`;
+        tone = 'amber';
+      } else {
+        if (hRatio < 2.0) {
+          status = `${hText} < 2R: до верха не хватает энергии`;
+        } else if (bugPhase === 'loop' && nBug < 0) {
+          status = `Ошибка: N = ${nBug.toFixed(2).replace('-', '−')} mg < 0, а шарик держится`;
+        } else {
+          status = `Ошибка: при ${hText} петля будто бы пройдена`;
+        }
+        tone = 'red';
+      }
+
+      // Gauge: top-right corner on wide screens, its own row under the HUD on phones
+      const isWide = w >= 560;
+      const gaugeBoxW = isWide ? 168 : w - HUD_X * 2;
+      const gaugeBoxH = 46;
+      const hudW = isWide ? w - gaugeBoxW - HUD_X * 3 : w - HUD_X * 2;
+      let hudBottom = drawStatus(ctx, status, tone, hudW);
+      const balls: LegendItem[] = [];
+      if (mode !== 'bug') balls.push({ text: 'верно: h ≥ 2.5R', color: COLORS.mint });
+      if (mode !== 'reality') {
+        balls.push({ text: 'ошибка: h ≥ 2R', color: COLORS.red, dashed: mode === 'compare' });
+      }
+      hudBottom = drawLegendRow(ctx, balls, hudBottom, hudW);
+
+      const boxX = w - gaugeBoxW - HUD_X;
+      const boxY = isWide ? HUD_Y : hudBottom + 6;
+      hudBottom = Math.max(hudBottom, boxY + gaugeBoxH);
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(9, 23, 46, 0.9)';
+      ctx.strokeStyle = 'rgba(158, 180, 214, 0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, gaugeBoxW, gaugeBoxH, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      const displayN = mode === 'bug' ? nBug : nReal;
+      ctx.fillStyle = COLORS.paper;
+      ctx.font = `700 11px ${FONT}`;
+      ctx.fillText(
+        `Реакция N/(mg) = ${displayN.toFixed(2).replace('-', '−')}`,
+        boxX + 8,
+        boxY + 16
+      );
+
+      const gaugeX = boxX + 8;
+      const gaugeY = boxY + 25;
+      const gaugeW = gaugeBoxW - 16;
+      const gaugeH = 12;
+      const minG = -1.5;
+      const maxG = 7.5;
+      const zeroX = gaugeX + ((0 - minG) / (maxG - minG)) * gaugeW;
+      const valClamped = Math.max(minG, Math.min(maxG, displayN));
+      const valX = gaugeX + ((valClamped - minG) / (maxG - minG)) * gaugeW;
+
+      ctx.fillStyle = COLORS.bg;
+      ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
+      ctx.fillStyle = valClamped >= 0 ? COLORS.mint : COLORS.red;
+      ctx.fillRect(Math.min(zeroX, valX), gaugeY, Math.abs(valX - zeroX), gaugeH);
+
+      ctx.strokeStyle = COLORS.yellow;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(zeroX, gaugeY - 2);
+      ctx.lineTo(zeroX, gaugeY + gaugeH + 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Screen projection (1 physical meter = Rpx pixels). The scale fits the highest
+      // start, the ramp on the left and the exit track on the right
+      const leftPad = 18;
+      const exitLen = 1.9;
+      const Rpx = Math.min(
+        (h - hudBottom - 44) / Math.max(2.6, hStart),
+        (w - leftPad - 18) / (rampLen + exitLen)
+      );
+      const ballR = Math.max(6, Math.min(9, Rpx * 0.16));
+      const cx = leftPad + (w - leftPad * 2 - (rampLen + exitLen) * Rpx) / 2 + rampLen * Rpx;
+      const bottomY = h - 22;
       const cy = bottomY - Rpx;
 
       const toScreen = (xPhys: number, yPhys: number) => ({
@@ -1257,7 +1422,7 @@ function createLoopTheLoopSim(
         if (i === 0) ctx.moveTo(pt.x, pt.y);
         else ctx.lineTo(pt.x, pt.y);
       }
-      ctx.lineTo(cx + 1.5 * Rpx, bottomY);
+      ctx.lineTo(cx + exitLen * Rpx, bottomY);
       ctx.stroke();
 
       // Circle loop
@@ -1268,25 +1433,26 @@ function createLoopTheLoopSim(
       // Critical height 2.5R dashed guide & 2.0R guide
       const y25 = toScreen(0, 2.5 * R).y;
       const y20 = toScreen(0, 2.0 * R).y;
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(24, 224, 155, 0.45)';
-      ctx.beginPath();
-      ctx.moveTo(22, y25);
-      ctx.lineTo(cx - Rpx - 10, y25);
-      ctx.stroke();
-      ctx.fillStyle = COLORS.mint;
-      ctx.font = '700 10px "Wix Madefor Display", system-ui, sans-serif';
-      ctx.fillText('2.5R (min)', 24, y25 - 5);
-
-      ctx.strokeStyle = 'rgba(240, 68, 56, 0.4)';
-      ctx.beginPath();
-      ctx.moveTo(22, y20);
-      ctx.lineTo(cx - Rpx - 10, y20);
-      ctx.stroke();
-      ctx.fillStyle = COLORS.red;
-      ctx.fillText('2.0R (баг)', 24, y20 + 12);
-      ctx.setLineDash([]);
+      const guideRight = cx + exitLen * Rpx;
+      const drawHeightMark = (y: number, text: string, color: string, textColor: string, dy: number) => {
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(cx - rampLen * Rpx, y);
+        ctx.lineTo(guideRight, y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([]);
+        // Captions stay to the right of the loop, where no ball ever goes
+        ctx.fillStyle = textColor;
+        ctx.font = `700 11px ${FONT}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(text, guideRight, y + dy);
+      };
+      drawHeightMark(y25, '2.5R', COLORS.mint, COLORS.mint, -5);
+      drawHeightMark(y20, '2R', COLORS.red, COLORS.redText, 14);
 
       // Free-fall parabolic trail
       if ((mode === 'reality' || mode === 'compare') && freeTrail.length > 1) {
@@ -1342,7 +1508,7 @@ function createLoopTheLoopSim(
         ctx.lineWidth = 2;
         if (mode === 'compare') ctx.setLineDash([4, 3]);
         ctx.beginPath();
-        ctx.arc(bp.x, bp.y, 9, 0, Math.PI * 2);
+        ctx.arc(bp.x, bp.y, ballR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
@@ -1356,144 +1522,12 @@ function createLoopTheLoopSim(
         ctx.strokeStyle = COLORS.borderDark;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(rp.x, rp.y, 9, 0, Math.PI * 2);
+        ctx.arc(rp.x, rp.y, ballR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
 
-      // Compute instantaneous N / (mg)
-      const calcNormalRatio = (phase: string, phi: number): number => {
-        if (phase === 'ramp') return 1;
-        if (phase === 'freefall' || phase === 'done') return 0;
-        if (phase === 'exit') return 1;
-        return 3 * Math.cos(phi) + 2 * (hRatio - 1);
-      };
-
-      const nReal = calcNormalRatio(realPhase, phiReal);
-      const nBug = calcNormalRatio(bugPhase, phiBug);
-      const psiDeg = ((Math.PI - phiDet) * 180) / Math.PI;
-
-      // HUD top-left status
-      const inNegativeZone = bugPhase === 'loop' && nBug < 0;
-      if (mode === 'reality') {
-        if (passesLoop) {
-          drawBadge(
-            ctx,
-            `ПЕТЛЯ ПРОЙДЕНА: h = ${hRatio.toFixed(1)}R ≥ 2.5R`,
-            14,
-            12,
-            COLORS.mintSoft,
-            COLORS.mint,
-            COLORS.mint
-          );
-        } else if (realPhase === 'freefall' || (realPhase === 'done' && !passesLoop)) {
-          drawBadge(
-            ctx,
-            `ОТРЫВ при ψ = ${psiDeg.toFixed(1)}° (N = 0)! Свободное падение`,
-            14,
-            12,
-            'rgba(255, 159, 67, 0.16)',
-            COLORS.amber,
-            COLORS.amber
-          );
-        } else {
-          drawBadge(
-            ctx,
-            `h = ${hRatio.toFixed(1)}R < 2.5R · ждём точку N = 0`,
-            14,
-            12,
-            'rgba(255, 159, 67, 0.16)',
-            COLORS.amber,
-            COLORS.amber
-          );
-        }
-      } else {
-        if (hRatio < 2.0) {
-          drawBadge(
-            ctx,
-            `h = ${hRatio.toFixed(1)}R < 2.0R: v² < 0, не долетает даже по багу`,
-            14,
-            12,
-            COLORS.redSoft,
-            COLORS.red,
-            COLORS.red
-          );
-        } else if (!passesLoop) {
-          drawBadge(
-            ctx,
-            inNegativeZone
-              ? `N < 0! ОТРЫВ на ψ = ${psiDeg.toFixed(1)}° (${nBug.toFixed(2)} mg)`
-              : mode === 'compare'
-                ? `РАСХОЖДЕНИЕ: отрыв ψ = ${psiDeg.toFixed(1)}° vs баг`
-                : `БАГ: при 2.0R ≤ h < 2.5R приклеен к потолку`,
-            14,
-            12,
-            COLORS.redSoft,
-            COLORS.red,
-            COLORS.red
-          );
-        } else {
-          drawBadge(
-            ctx,
-            `h = ${hRatio.toFixed(1)}R ≥ 2.5R: петля пройдена чисто`,
-            14,
-            12,
-            COLORS.mintSoft,
-            COLORS.mint,
-            COLORS.mint
-          );
-        }
-      }
-
-      // Live N/(mg) bar in top-right corner
-      const boxW = 148;
-      const boxH = 54;
-      const boxX = w - boxW - 14;
-      const boxY = 12;
-
-      ctx.save();
-      ctx.fillStyle = 'rgba(9, 23, 46, 0.9)';
-      ctx.strokeStyle = 'rgba(158, 180, 214, 0.28)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(boxX, boxY, boxW, boxH, 4);
-      ctx.fill();
-      ctx.stroke();
-
-      const displayN = mode === 'bug' ? nBug : nReal;
-      ctx.fillStyle = COLORS.paper;
-      ctx.font = '700 10px "Wix Madefor Display", system-ui, sans-serif';
-      ctx.fillText(`РЕАКЦИЯ N/(mg): ${displayN.toFixed(2)}`, boxX + 8, boxY + 15);
-
-      const gaugeX = boxX + 8;
-      const gaugeY = boxY + 26;
-      const gaugeW = boxW - 16;
-      const gaugeH = 14;
-      const minG = -1.5;
-      const maxG = 6.0;
-      const zeroX = gaugeX + ((0 - minG) / (maxG - minG)) * gaugeW;
-      const valClamped = Math.max(minG, Math.min(maxG, displayN));
-      const valX = gaugeX + ((valClamped - minG) / (maxG - minG)) * gaugeW;
-
-      ctx.fillStyle = COLORS.bg;
-      ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
-
-      if (valClamped >= 0) {
-        ctx.fillStyle = COLORS.mint;
-        ctx.fillRect(zeroX, gaugeY, valX - zeroX, gaugeH);
-      } else {
-        ctx.fillStyle = COLORS.red;
-        ctx.fillRect(valX, gaugeY, zeroX - valX, gaugeH);
-      }
-
-      ctx.strokeStyle = COLORS.yellow;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(zeroX, gaugeY - 2);
-      ctx.lineTo(zeroX, gaugeY + gaugeH + 2);
-      ctx.stroke();
-      ctx.restore();
     },
   };
 }

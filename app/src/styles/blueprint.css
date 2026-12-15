@@ -408,14 +408,22 @@
   color: var(--text-light);
 }
 
-/* KaTeX Overflow Protection on 390px Mobile */
+/* Formulas never scroll: long ones wrap at = and + signs, and MathTex shrinks
+   the pieces that are still wider than the box */
 .katex-box {
-  overflow-x: auto;
-  overflow-y: hidden;
   max-width: 100%;
   min-width: 0;
   padding: 2px 0;
-  -webkit-overflow-scrolling: touch;
+}
+
+.katex-box .katex,
+.katex-box .katex-display > .katex {
+  white-space: normal;
+}
+
+.katex-box .katex .base {
+  margin-top: 2px;
+  margin-bottom: 2px;
 }
 
 .katex-box .katex {

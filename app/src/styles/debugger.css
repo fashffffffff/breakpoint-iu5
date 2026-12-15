@@ -19,10 +19,22 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow-x: auto;
+  flex-wrap: wrap;
   max-width: 100%;
   padding-bottom: 4px;
-  -webkit-overflow-scrolling: touch;
+}
+
+/* Phones: one row to swipe through, without a scrollbar under it */
+@media (max-width: 760px) {
+  .case-switcher-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .case-switcher-strip::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .case-pill {
@@ -54,7 +66,7 @@
   flex-wrap: wrap;
 }
 
-/* Segmented Engineering Switch (БАГ / СРАВНИТЬ / ПРАВДА) */
+/* Segmented Engineering Switch (ОШИБКА / СРАВНИТЬ / ВЕРНО) */
 .mode-switch {
   display: inline-flex;
   border: 2px solid var(--border-dark);
@@ -210,20 +222,24 @@
   }
 }
 
+/* Lives under the canvas: an overlay would cover axis labels */
 .canvas-drag-hint {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 3;
-  pointer-events: none;
-  padding: 4px 9px;
-  border-radius: 4px;
-  background: rgba(9, 23, 46, 0.86);
-  border: 1.5px solid rgba(255, 212, 71, 0.65);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  background: #0a1830;
+  border-top: 1.5px solid var(--border-blueprint);
   color: var(--yellow);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.sim-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .gyro-bar {
@@ -470,6 +486,7 @@
   align-items: stretch;
   padding: 10px 12px;
   background: #ffffff;
+  color: var(--ink); /* a disabled button would fade the formulas of a solved case */
   border: 2px solid #c7d5eb;
   border-radius: 5px;
   cursor: pointer;
@@ -564,6 +581,10 @@
   background: #fff1f0;
 }
 
+.patch-card--rechosen {
+  box-shadow: 3px 3px 0 var(--red);
+}
+
 .patch-card--correct {
   border-color: var(--mint-ink);
   background: #e9fcf3;
@@ -613,12 +634,65 @@
 }
 
 @media (max-width: 540px) {
+  .sim-controls {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .sim-controls .mode-switch {
+    flex: 1;
+  }
+  .sim-controls .mode-switch__btn {
+    flex: 1;
+    padding: 7px 4px;
+  }
+  .sim-replay-label {
+    display: none;
+  }
+  /* Two columns fit a phone, the third one moves to its own line */
+  .cheat-table,
+  .cheat-table thead,
+  .cheat-table tbody {
+    display: block;
+  }
+  .cheat-table tr {
+    display: grid;
+    grid-template-columns: 36% minmax(0, 1fr);
+  }
+  .cheat-table th {
+    width: auto !important;
+  }
+  .cheat-table th:nth-child(3) {
+    display: none;
+  }
+  .cheat-table td:nth-child(3) {
+    grid-column: 1 / -1;
+    border-left: none !important;
+    border-top: 1px dashed #d7e2f2 !important;
+  }
+  .cheat-table td:nth-child(3)::before {
+    content: 'Подвох: ';
+    font-weight: 800;
+  }
   .sim-canvas-wrap {
     aspect-ratio: 4 / 3;
-    min-height: 220px;
+    min-height: 330px;
   }
   .step-row {
     grid-template-columns: 30px minmax(0, 1fr);
     padding: 9px 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .sim-controls {
+    gap: 5px;
+  }
+  .sim-controls .mode-switch {
+    min-width: 0;
+  }
+  .sim-controls .mode-switch__btn {
+    flex: 1 1 auto;
+    padding: 7px 2px;
+    font-size: 0.66rem;
   }
 }

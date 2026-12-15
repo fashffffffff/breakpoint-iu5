@@ -92,7 +92,9 @@ async function tgCall(method, payload = undefined) {
     data = await res.json();
   }
   if (!data.ok) {
-    throw new Error(`Telegram ${method} failed: ${data.description ?? 'unknown error'}`);
+    const err = new Error(`Telegram ${method} failed: ${data.description ?? 'unknown error'}`);
+    err.retryAfterSec = data.parameters?.retry_after;
+    throw err;
   }
   return data.result;
 }
@@ -112,7 +114,7 @@ function buildMainMenuKeyboard() {
           web_app: { url: `${WEBAPP_URL}/#/theory` },
         },
         {
-          text: '🎯 Практика и дебаг',
+          text: '🎯 Практика',
           web_app: { url: `${WEBAPP_URL}/#/practice` },
         },
       ],
@@ -135,7 +137,7 @@ async function setupBotProfile() {
     commands: [
       { command: 'start', description: 'Открыть меню и Mini App' },
       { command: 'theory', description: 'Конспекты к РК по матану и физике' },
-      { command: 'practice', description: 'Дебаггер решений и задачи' },
+      { command: 'practice', description: 'Поиск ошибок в решениях и задачи' },
       { command: 'blitz', description: 'Блиц-свайп на 60 секунд' },
       { command: 'exams', description: 'Пробные билеты РК на время' },
     ],
@@ -150,13 +152,40 @@ async function setupBotProfile() {
   });
 }
 
+let botUsername = '';
+
+const SECTION_ARGS = new Set(['theory', 'practice', 'blitz', 'exams']);
+
 async function handleMessage(msg) {
   if (!msg?.chat?.id) return;
   const chatId = msg.chat.id;
   const text = (msg.text ?? '').trim();
-  const cmd = text.split(/\s+/)[0]?.toLowerCase() ?? '';
+  const [rawCmd = '', startArg = ''] = text.split(/\s+/);
+  const [cmd, addressee] = rawCmd.toLowerCase().split('@');
 
-  if (cmd === '/theory') {
+  // web_app buttons are valid in private chats only, and a bot in a group must not
+  // reply to every message there
+  if (msg.chat.type !== 'private') {
+    if (!cmd.startsWith('/') || addressee !== botUsername.toLowerCase()) return;
+    await tgCall('sendMessage', {
+      chat_id: chatId,
+      text: 'БРЕЙКПОИНТ открывается в личном чате с ботом.',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🚀 Открыть БРЕЙКПОИНТ', url: `https://t.me/${botUsername}?start=home` }],
+        ],
+      },
+    });
+    return;
+  }
+
+  // t.me/<bot>?start=theory works the same as the /theory command
+  const section =
+    cmd === '/start' && SECTION_ARGS.has(startArg.toLowerCase())
+      ? startArg.toLowerCase()
+      : cmd.slice(1);
+
+  if (section === 'theory') {
     await tgCall('sendMessage', {
       chat_id: chatId,
       text: '📘 Краткие конспекты по матану и физике: формулы, таблицы эквивалентностей и главные ловушки РК.',
@@ -169,10 +198,10 @@ async function handleMessage(msg) {
     return;
   }
 
-  if (cmd === '/practice') {
+  if (section === 'practice') {
     await tgCall('sendMessage', {
       chat_id: chatId,
-      text: '🎯 Практика: 8 живых разломов на 60fps осциллографе и 10 задач с пошаговыми подсказками.',
+      text: '🎯 Практика: 8 разборов ошибок с живыми графиками и 10 задач с пошаговыми подсказками.',
       reply_markup: {
         inline_keyboard: [
           [{ text: 'Открыть Практику', web_app: { url: `${WEBAPP_URL}/#/practice` } }],
@@ -182,7 +211,7 @@ async function handleMessage(msg) {
     return;
   }
 
-  if (cmd === '/blitz') {
+  if (section === 'blitz') {
     await tgCall('sendMessage', {
       chat_id: chatId,
       text: '⚡ Блиц-свайп на 60 секунд: отличи верную формулу от типичной ловушки РК и собери серию.',
@@ -195,10 +224,10 @@ async function handleMessage(msg) {
     return;
   }
 
-  if (cmd === '/exams') {
+  if (section === 'exams') {
     await tgCall('sendMessage', {
       chat_id: chatId,
-      text: '📝 Пробные билеты РК (теория + поймай баг + задача) с таймером и оценкой 0–100.',
+      text: '📝 Пробные билеты РК (теория + найди ошибку + задача) с таймером и оценкой 0–100.',
       reply_markup: {
         inline_keyboard: [
           [{ text: 'Решить билет РК', web_app: { url: `${WEBAPP_URL}/#/exams` } }],
@@ -208,15 +237,15 @@ async function handleMessage(msg) {
     return;
   }
 
-  const startArg = text.startsWith('/start ') ? text.slice(7).trim() : '';
-  const challengeMatch = startArg.match(/^challenge_([a-z0-9-]+)_(\d+)_(\d+)$/i);
+  const challengeMatch = cmd === '/start' && startArg.match(/^challenge_([a-z0-9-]+)_(\d+)_(\d+)$/i);
 
   if (challengeMatch) {
-    const [, ticketId, score, sec] = challengeMatch;
-    const totalSec = Number(sec);
+    const [, ticketId] = challengeMatch;
+    const score = Math.min(100, Number(challengeMatch[2]));
+    const totalSec = Math.min(3600, Number(challengeMatch[3]));
     const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
     const ss = String(totalSec % 60).padStart(2, '0');
-    const duelUrl = `${WEBAPP_URL}/#/exams?challenge=${encodeURIComponent(ticketId)}&target=${score}&time=${sec}`;
+    const duelUrl = `${WEBAPP_URL}/#/exams?challenge=${encodeURIComponent(ticketId)}&target=${score}&time=${totalSec}`;
 
     await tgCall('sendMessage', {
       chat_id: chatId,
@@ -231,21 +260,8 @@ async function handleMessage(msg) {
     return;
   }
 
-  if (startArg === 'blitz') {
-    await tgCall('sendMessage', {
-      chat_id: chatId,
-      text: '⚡ Блиц-свайп на 60 секунд: отличи верное утверждение от ловушки РК.',
-      reply_markup: {
-        inline_keyboard: [
-          [{ text: '⚡ Запустить Блиц (60с)', web_app: { url: `${WEBAPP_URL}/#/practice?tab=blitz` } }],
-          ...buildMainMenuKeyboard().inline_keyboard.slice(1),
-        ],
-      },
-    });
-    return;
-  }
-
-  const deepUrl = startArg ? `${WEBAPP_URL}/#/debug/${encodeURIComponent(startArg)}` : `${WEBAPP_URL}/#/`;
+  const caseId =
+    cmd === '/start' && /^(math|phys)-[a-z0-9-]+$/i.test(startArg) ? startArg.toLowerCase() : '';
 
   await tgCall('sendMessage', {
     chat_id: chatId,
@@ -253,12 +269,12 @@ async function handleMessage(msg) {
       'Привет! Это БРЕЙКПОИНТ для подготовки к РК по матану и физике (1 курс ИУ5).\n\n' +
       'Внутри:\n' +
       '• Теория: 8 конспектов с формулами и ловушками\n' +
-      '• Практика: дебаггер решений с графиками и 10 задач с разбором\n' +
+      '• Практика: поиск ошибок в решениях с графиками и 10 задач с разбором\n' +
       '• Билеты РК: пробники на время с итоговым баллом',
-    reply_markup: startArg
+    reply_markup: caseId
       ? {
           inline_keyboard: [
-            [{ text: 'Открыть кейс в Mini App', web_app: { url: deepUrl } }],
+            [{ text: 'Открыть кейс в Mini App', web_app: { url: `${WEBAPP_URL}/#/debug/${caseId}` } }],
             ...buildMainMenuKeyboard().inline_keyboard.slice(1),
           ],
         }
@@ -266,10 +282,29 @@ async function handleMessage(msg) {
   });
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Waits for the network after a server reboot, but stops on a wrong token. */
+async function connect() {
+  while (true) {
+    try {
+      return await tgCall('getMe');
+    } catch (err) {
+      if (/Unauthorized|Not Found/i.test(err.message)) throw err;
+      console.error('[breakpoint-bot] getMe error:', err.message);
+      await sleep((err.retryAfterSec ?? 5) * 1000);
+    }
+  }
+}
+
 async function main() {
-  const me = await tgCall('getMe');
+  const me = await connect();
+  botUsername = me.username;
   console.log(`[breakpoint-bot] запущен как @${me.username} -> ${WEBAPP_URL}`);
-  await setupBotProfile();
+  await setupBotProfile().catch((err) => {
+    // The menu is cosmetic: the bot must answer even if it was not updated
+    console.error('[breakpoint-bot] setupBotProfile error:', err.message);
+  });
 
   let offset = 0;
   while (true) {
@@ -289,7 +324,7 @@ async function main() {
       }
     } catch (err) {
       console.error('[breakpoint-bot] poll error:', err.message);
-      await new Promise((r) => setTimeout(r, 3000));
+      await sleep((err.retryAfterSec ?? 3) * 1000);
     }
   }
 }

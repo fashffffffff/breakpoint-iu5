@@ -275,6 +275,7 @@ function TheoryReader({
             }}
           >
             <table
+              className="cheat-table"
               style={{
                 width: '100%',
                 borderCollapse: 'collapse',
