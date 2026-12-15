@@ -1,0 +1,103 @@
+:root {
+  /* Palette: Bauman Cobalt Blueprint + Cool Tracing Paper + Signal Red + Oscilloscope Mint */
+  --bg-deep: #09172e;
+  --bg-cobalt: #0d2448;
+  --bg-cobalt-elevated: #133160;
+  --bg-oscilloscope: #071224;
+
+  --paper: #f2f6fc;
+  --paper-alt: #e4edf9;
+  --ink: #0c1f3d;
+  --ink-muted: #465d82;
+
+  --text-light: #f2f6fc;
+  --text-light-muted: #9eb4d6;
+
+  --red: #f04438;
+  --red-soft: rgba(240, 68, 56, 0.16);
+  --mint: #18e09b;
+  --mint-ink: #056b48;
+  --mint-soft: rgba(24, 224, 155, 0.16);
+  --yellow: #ffd447;
+  --amber: #ff9f43;
+
+  --border-dark: #050e1f;
+  --border-blueprint: rgba(158, 180, 214, 0.24);
+  --grid-minor: rgba(158, 180, 214, 0.08);
+  --grid-major: rgba(158, 180, 214, 0.17);
+
+  /* Typography — STRICTLY non-AI-slop Google Fonts with Cyrillic */
+  --font-display: 'Rubik Mono One', sans-serif;
+  --font-sans: 'Wix Madefor Display', system-ui, -apple-system, sans-serif;
+
+  /* Shadows & Radii */
+  --shadow-hard: 4px 4px 0 var(--border-dark);
+  --shadow-hard-lg: 6px 6px 0 var(--border-dark);
+  --shadow-hard-sm: 2px 2px 0 var(--border-dark);
+  --radius-card: 6px;
+  --radius-btn: 4px;
+
+  /* Spacing & Safe Areas (TMA + iPhone Notch) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nav-height: 60px;
+
+  --text-scale: 1;
+}
+
+html.projector-mode {
+  --text-scale: 1.18;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-deep);
+  color: var(--text-light);
+  font-family: var(--font-sans);
+  font-size: calc(16px * var(--text-scale));
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

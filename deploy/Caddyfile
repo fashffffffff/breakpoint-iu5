@@ -1,0 +1,25 @@
+{
+	admin off
+}
+
+:18310 {
+	root * /home/fash/apps/breakpoint-study/dist
+	encode zstd gzip
+
+	handle /health {
+		respond "ok" 200
+	}
+
+	@sw {
+		path /sw.js /registerSW.js /manifest.webmanifest
+	}
+	header @sw Cache-Control "no-cache, must-revalidate"
+
+	@immutable {
+		path /assets/*
+	}
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+
+	try_files {path} /index.html
+	file_server
+}
