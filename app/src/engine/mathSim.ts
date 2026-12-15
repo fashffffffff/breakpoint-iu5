@@ -729,7 +729,7 @@ function drawLegend(
   ctx.font = `700 11px ${FONT}`;
 
   const items: Array<{ label: string; color: string; dashed: boolean }> = [];
-  if (showReality) items.push({ label: 'ПРАВДА', color: COLORS.reality, dashed: false });
+  if (showReality) items.push({ label: 'ВЕРНО', color: COLORS.reality, dashed: false });
   if (showBug) items.push({ label: 'ОШИБКА', color: COLORS.bug, dashed: true });
 
   const itemWidths = items.map((it) => 22 + ctx.measureText(it.label).width);

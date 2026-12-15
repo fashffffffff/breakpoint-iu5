@@ -80,7 +80,7 @@ export function DebugPage({
       <div className="paper-sheet" style={{ padding: '24px', maxWidth: '560px', margin: '24px auto' }}>
         <h1 style={{ margin: '0 0 8px', fontSize: '1.3rem' }}>Кейс не найден</h1>
         <p style={{ margin: '0 0 16px', color: 'var(--ink-muted)' }}>
-          Задача с идентификатором «{caseId}» не найдена в базе разломов.
+          Задача с идентификатором «{caseId}» не найдена в списке.
         </p>
         <button
           type="button"

@@ -62,7 +62,7 @@ export function PatchPanel({
           <span>{isPatched ? 'Патч применён к модели' : 'Выбери патч для шага'}</span>
         </div>
 
-        {isPatched && <span className="patched-stamp">ПОЧИНЕНО</span>}
+        {isPatched && <span className="patched-stamp">РЕШЕНО</span>}
       </div>
 
       <div className="patch-list" role="radiogroup" aria-label="Варианты патча">

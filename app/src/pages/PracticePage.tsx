@@ -303,7 +303,7 @@ export function PracticePage({
         : blitzProgressPct;
   const progressLabel =
     activeTab === 'debugger'
-      ? 'Отлажено разломов'
+      ? 'Разобрано ошибок'
       : activeTab === 'problems'
         ? 'Решено задач'
         : 'Режим блиц · 60 сек';
@@ -433,7 +433,7 @@ export function PracticePage({
               color: activeTab === 'debugger' ? 'var(--ink)' : 'var(--text-light)',
             }}
           >
-            {ALL_CASES.length} разломов
+            {ALL_CASES.length} ошибок
           </span>
         </button>
 
@@ -593,7 +593,7 @@ export function PracticePage({
                           }}
                         >
                           <CheckCircle2 size={12} aria-hidden="true" />
-                          ПОЧИНЕНО
+                          РАЗОБРАНО
                         </span>
                       )}
                     </div>

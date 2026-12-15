@@ -18,7 +18,7 @@ type StageChoice = 'math' | 'physics';
 const MODE_LABELS: Array<{ value: SimMode; label: string; btnClass: string }> = [
   { value: 'bug', label: 'ОШИБКА', btnClass: 'mode-switch__btn--bug' },
   { value: 'compare', label: 'СРАВНИТЬ', btnClass: 'mode-switch__btn--compare' },
-  { value: 'reality', label: 'ПРАВДА', btnClass: 'mode-switch__btn--reality' },
+  { value: 'reality', label: 'ВЕРНО', btnClass: 'mode-switch__btn--reality' },
 ];
 
 export function HeroPreviewStage({
@@ -226,7 +226,7 @@ export function HeroPreviewStage({
               <div className="sensor-cell__label">{s.label}</div>
               <div className="sensor-cell__vals">
                 <span className="sensor-val--bug">Ошибка: {s.bugValue}</span>
-                <span className="sensor-val--reality">Правда: {s.realityValue}</span>
+                <span className="sensor-val--reality">Верно: {s.realityValue}</span>
               </div>
             </div>
           ))}

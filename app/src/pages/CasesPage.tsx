@@ -52,7 +52,7 @@ export function CasesPage({
         }}
       >
         <div>
-          <span className="marker-sticker">КАТАЛОГ РАЗЛОМОВ</span>
+          <span className="marker-sticker">КАТАЛОГ ОШИБОК</span>
           <h1
             style={{
               fontFamily: 'var(--font-display)',
@@ -87,7 +87,7 @@ export function CasesPage({
               marginBottom: '6px',
             }}
           >
-            <span>Прогресс отладки</span>
+            <span>Разобрано ошибок</span>
             <span style={{ color: 'var(--mint)' }}>
               {solvedTotal}/{ALL_CASES.length} ({progressPct}%)
             </span>
@@ -228,7 +228,7 @@ export function CasesPage({
                         }}
                       >
                         <CheckCircle2 size={12} aria-hidden="true" />
-                        ПОЧИНЕНО
+                        РАЗОБРАНО
                       </span>
                     )}
                   </div>

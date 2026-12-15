@@ -138,7 +138,7 @@ export const MATH_CASES: DebugCase[] = [
           status: 'danger',
         },
         {
-          label: 'Отклонение |ошибка − правда|',
+          label: 'Отклонение |ошибка − верно|',
           bugValue: diff.toFixed(4),
           realityValue: '0.0000',
           status: diff > 0.1 ? 'danger' : 'warn',

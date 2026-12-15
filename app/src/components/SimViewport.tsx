@@ -24,7 +24,7 @@ interface SimViewportProps {
 const MODE_OPTIONS: Array<{ value: SimMode; label: string; btnClass: string }> = [
   { value: 'bug', label: 'ОШИБКА', btnClass: 'mode-switch__btn--bug' },
   { value: 'compare', label: 'СРАВНИТЬ', btnClass: 'mode-switch__btn--compare' },
-  { value: 'reality', label: 'ПРАВДА', btnClass: 'mode-switch__btn--reality' },
+  { value: 'reality', label: 'ВЕРНО', btnClass: 'mode-switch__btn--reality' },
 ];
 
 const RESET_ON_RELEASE_CASES = new Set([
@@ -439,7 +439,7 @@ export function SimViewport({
       ? { color: 'var(--red)', text: 'С ОШИБКОЙ' }
       : mode === 'compare'
         ? { color: 'var(--yellow)', text: 'СРАВНЕНИЕ' }
-        : { color: 'var(--mint)', text: 'ПРАВДА' };
+        : { color: 'var(--mint)', text: 'ВЕРНО' };
 
   const dragHintLabel =
     debugCase.subject === 'physics'

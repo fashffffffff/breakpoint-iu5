@@ -201,7 +201,7 @@ async function handleMessage(msg) {
   if (section === 'practice') {
     await tgCall('sendMessage', {
       chat_id: chatId,
-      text: '🎯 Практика: 8 живых разломов на 60fps осциллографе и 10 задач с пошаговыми подсказками.',
+      text: '🎯 Практика: 8 разборов ошибок с живыми графиками и 10 задач с пошаговыми подсказками.',
       reply_markup: {
         inline_keyboard: [
           [{ text: 'Открыть Практику', web_app: { url: `${WEBAPP_URL}/#/practice` } }],

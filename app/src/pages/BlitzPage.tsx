@@ -322,7 +322,7 @@ export function BlitzPage({ onMarkSolved, onNavigate }: BlitzPageProps) {
           >
             <span className="patched-stamp">СПИДРАН ПРОЙДЕН</span>
             <span style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--ink-muted)' }}>
-              {blitzCases.length} из {blitzCases.length} кейсов починено
+              {blitzCases.length} из {blitzCases.length} ошибок разобрано
             </span>
           </div>
 

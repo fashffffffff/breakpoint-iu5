@@ -19,10 +19,22 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow-x: auto;
+  flex-wrap: wrap;
   max-width: 100%;
   padding-bottom: 4px;
-  -webkit-overflow-scrolling: touch;
+}
+
+/* Phones: one row to swipe through, without a scrollbar under it */
+@media (max-width: 760px) {
+  .case-switcher-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .case-switcher-strip::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .case-pill {
@@ -54,7 +66,7 @@
   flex-wrap: wrap;
 }
 
-/* Segmented Engineering Switch (ОШИБКА / СРАВНИТЬ / ПРАВДА) */
+/* Segmented Engineering Switch (ОШИБКА / СРАВНИТЬ / ВЕРНО) */
 .mode-switch {
   display: inline-flex;
   border: 2px solid var(--border-dark);
@@ -474,6 +486,7 @@
   align-items: stretch;
   padding: 10px 12px;
   background: #ffffff;
+  color: var(--ink); /* a disabled button would fade the formulas of a solved case */
   border: 2px solid #c7d5eb;
   border-radius: 5px;
   cursor: pointer;
@@ -635,6 +648,31 @@
   .sim-replay-label {
     display: none;
   }
+  /* Two columns fit a phone, the third one moves to its own line */
+  .cheat-table,
+  .cheat-table thead,
+  .cheat-table tbody {
+    display: block;
+  }
+  .cheat-table tr {
+    display: grid;
+    grid-template-columns: 36% minmax(0, 1fr);
+  }
+  .cheat-table th {
+    width: auto !important;
+  }
+  .cheat-table th:nth-child(3) {
+    display: none;
+  }
+  .cheat-table td:nth-child(3) {
+    grid-column: 1 / -1;
+    border-left: none !important;
+    border-top: 1px dashed #d7e2f2 !important;
+  }
+  .cheat-table td:nth-child(3)::before {
+    content: 'Подвох: ';
+    font-weight: 800;
+  }
   .sim-canvas-wrap {
     aspect-ratio: 4 / 3;
     min-height: 330px;
@@ -642,5 +680,19 @@
   .step-row {
     grid-template-columns: 30px minmax(0, 1fr);
     padding: 9px 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .sim-controls {
+    gap: 5px;
+  }
+  .sim-controls .mode-switch {
+    min-width: 0;
+  }
+  .sim-controls .mode-switch__btn {
+    flex: 1 1 auto;
+    padding: 7px 2px;
+    font-size: 0.66rem;
   }
 }
