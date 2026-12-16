@@ -50,7 +50,11 @@ function safeDecode(raw: string): string {
 }
 
 function parseHashRoute(rawHash: string): AppRoute {
-  const cleaned = rawHash.replace(/^#/, '');
+  const withoutLeadingHash = rawHash.replace(/^#/, '');
+  // Telegram appends #tgWebAppData=... (or &tgWebAppData=...) onto WebApp URLs
+  const cleaned = withoutLeadingHash
+    .split(/#tgWebApp/i)[0]
+    .replace(/(?:^|[&?])tgWebApp[^#]*/gi, '');
   const [pathPart, queryPart = ''] = cleaned.split('?');
   const path = safeDecode(pathPart.startsWith('/') ? pathPart : `/${pathPart}`);
 

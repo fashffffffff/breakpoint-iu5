@@ -182,10 +182,14 @@ async function handleMessage(msg) {
   const [rawCmd = '', startArg = ''] = text.split(/\s+/);
   const [cmd, addressee] = rawCmd.toLowerCase().split('@');
 
+  console.log(`[breakpoint-bot] incoming ${cmd || 'msg'} (${msg.chat.type})`);
+
   // web_app buttons are valid in private chats only, and a bot in a group must not
   // reply to every message there
   if (msg.chat.type !== 'private') {
-    if (!cmd.startsWith('/') || addressee !== botUsername.toLowerCase()) return;
+    const isStart = cmd === '/start' && (!addressee || addressee === botUsername.toLowerCase());
+    const isDirectCmd = cmd.startsWith('/') && addressee === botUsername.toLowerCase();
+    if (!isStart && !isDirectCmd) return;
     await tgCall('sendMessage', {
       chat_id: chatId,
       text: 'БРЕЙКПОИНТ открывается в личном чате с ботом.',
